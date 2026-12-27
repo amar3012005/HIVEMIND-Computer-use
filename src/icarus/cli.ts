@@ -28,6 +28,7 @@ const HELP = `ICARUS computer-use — lets an AI agent see and use this computer
   icarus-computer-use rules        list what is allowed and refused
   icarus-computer-use receipts     the record of steps                   [--last N]
   icarus-computer-use bench        measure speed and wrong clicks here   [--clicks N] [--desktop] [--out FILE]
+  icarus-computer-use bench --tasks  20 jobs done by Claude Code, on your plan  [--model NAME] [--only a,b] [--out FILE]
   icarus-computer-use --version
 `
 
@@ -102,7 +103,7 @@ async function changeRules(list: 'allow' | 'deny', name: string | undefined): Pr
 export async function main(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv, allowPositionals: true,
-    options: { help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' }, json: { type: 'boolean' }, 'no-open': { type: 'boolean' }, port: { type: 'string' }, last: { type: 'string' }, clicks: { type: 'string' }, runs: { type: 'string' }, desktop: { type: 'boolean' }, out: { type: 'string' }, command: { type: 'string' }, agent: { type: 'string' }, format: { type: 'string' } },
+    options: { help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' }, json: { type: 'boolean' }, 'no-open': { type: 'boolean' }, port: { type: 'string' }, last: { type: 'string' }, clicks: { type: 'string' }, runs: { type: 'string' }, desktop: { type: 'boolean' }, out: { type: 'string' }, command: { type: 'string' }, agent: { type: 'string' }, format: { type: 'string' }, tasks: { type: 'boolean' }, model: { type: 'string' }, only: { type: 'string' } },
   })
   const [command = 'serve', name, host] = positionals
   if (values.help || command === 'help') { console.log(HELP); return 0 }
@@ -164,6 +165,12 @@ export async function main(argv: string[]): Promise<number> {
       return 0
     }
     case 'bench': {
+      if (values.tasks) {
+        const { runTasks, tasksText } = await import('./tasks.js')
+        const result = await runTasks({ model: values.model, only: values.only?.split(',').map(id => id.trim()).filter(Boolean), out: values.out, say: line => process.stderr.write(`${line}\n`) })
+        console.log(values.json ? JSON.stringify(result, null, 2) : tasksText(result))
+        return result.ok ? 0 : 1
+      }
       const { runBench, benchText } = await import('./bench.js')
       const count = (text: string | undefined): number | undefined => text === undefined ? undefined : Number.parseInt(text, 10) || 0
       const result = await runBench({ runs: count(values.runs), clicks: count(values.clicks), desktop: values.desktop, out: values.out, say: line => process.stderr.write(`${line}\n`) })
