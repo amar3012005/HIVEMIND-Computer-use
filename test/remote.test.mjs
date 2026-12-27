@@ -7,6 +7,7 @@ import { chmodSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { findBrowser } from '../dist/machines/browser.js'
 import { CLI, observationId, ref, serve, startServer, tempHome } from './helpers.mjs'
 
 const page = `<h1>Orders</h1><label>Name <input id="n"></label><button onclick="document.getElementById('o').textContent='saved '+document.getElementById('n').value">Save</button>
@@ -74,7 +75,9 @@ const start = async (more = {}) => {
   return server
 }
 
-test('a page on another computer is opened, read and filled in like one here', async t => {
+const noBrowser = !findBrowser() && 'no browser installed'
+
+test('a page on another computer is opened, read and filled in like one here', { skip: noBrowser }, async t => {
   const server = await start()
   t.after(() => server.close())
   const opened = await server.call('machines', { action: 'open', machine: 'pi', url: `${site.base}/` })
@@ -94,7 +97,7 @@ test('a page on another computer is opened, read and filled in like one here', a
   if (!real) assert.match(readFileSync(log, 'utf8'), /-o BatchMode=yes .* -- me@pi\.example sh -lc /)
 })
 
-test('a picture of a drawing on another computer comes here, and a click on a point lands there after a yes', async t => {
+test('a picture of a drawing on another computer comes here, and a click on a point lands there after a yes', { skip: noBrowser }, async t => {
   const asked = []
   // This person says no to anything that deletes and yes to the rest.
   const server = await start({
@@ -144,7 +147,7 @@ test('the windows of another computer are listed, and typing and clicking happen
   assert.match(readFileSync(note, 'utf8'), /written from here/, 'the file on that computer holds what was typed')
 })
 
-test('a connection cut during a step: unknown, and not sent again', async t => {
+test('a connection cut during a step: unknown, and not sent again', { skip: noBrowser }, async t => {
   const server = await start()
   t.after(() => server.close())
   const opened = await server.call('machines', { action: 'open', machine: 'pi', url: `${site.base}/` })

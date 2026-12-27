@@ -82,7 +82,8 @@ async function listen(pool) {
 }
 
 async function until(check, what) {
-  for (let left = 200; left; left -= 1) {
+  // Long enough for a browser to start on a busy computer; it returns as soon as the thing has happened.
+  for (const end = Date.now() + 30_000; Date.now() < end;) {
     if (await check()) return
     await sleep(10)
   }
@@ -262,7 +263,7 @@ test('the desktop worker asks the host to choose, and no key ever reaches it', {
   await cp(path.join(root, 'src/operator'), path.join(dir, 'operator'), { recursive: true })
   await symlink(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'dir')
   const profile = await temp()
-  const browser = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-sandbox', 'about:blank'], { stdio: 'ignore' })
+  const browser = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-sandbox', '--use-mock-keychain', '--password-store=basic', 'about:blank'], { stdio: 'ignore' })
   const secrets = ['gateway-SECRET-token', 'e2b_SECRET_key']
   const realFetch = globalThis.fetch
   const asked = []
@@ -341,7 +342,7 @@ test('a desktop cannot ask the model more often than allowed, and gets no answer
   unanswered.close()
 })
 
-test('a cloud desktop is opened and used like this computer, and never sees the E2B key', async t => {
+test('a cloud desktop is opened and used like this computer, and never sees the E2B key', { skip: !chrome && 'no browser installed' }, async t => {
   const site = await serve({ '/': '<h1>Orders</h1><button onclick="this.textContent=\'saved\'">Save</button>' })
   const home = tempHome()
   const key = 'e2b_SECRET_key_123'
