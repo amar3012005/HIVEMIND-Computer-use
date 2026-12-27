@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import { createApp } from '../dist/app.js'
 import { cover, decodePng, encodePng } from '../dist/core/pictures.js'
+import { textless } from '../dist/core/risk.js'
 import { BrowserMachine, findBrowser } from '../dist/machines/browser.js'
 import { observationId, ref, serve, startServer, tempHome } from './helpers.mjs'
 
@@ -239,4 +240,11 @@ describe('clicking a point of the picture', { skip, concurrency: false }, () => 
     assert.ok(!again.isError, again.text)
     assert.deepEqual(await landed(), ['430,170'])
   })
+})
+
+it('judges a window by its page, not by the address bar and notices around it', () => {
+  const element = (role, name, parent, actionable = false) => ({ handle: '', role, name, parent, actionable, states: [] })
+  const around = [element('window', 'Drawing', -1), element('textbox', 'Address and search bar', 0, true), element('document', 'Drawing', 0), element('link', 'Download Chrome', 0, true)]
+  assert.equal(textless({ window: {}, elements: [...around, element('canvas', '', 2)], notes: [] }), true)
+  assert.equal(textless({ window: {}, elements: [...around, element('button', 'Save', 2, true)], notes: [] }), false)
 })

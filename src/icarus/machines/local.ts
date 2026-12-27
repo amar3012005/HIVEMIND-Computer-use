@@ -100,7 +100,7 @@ export class LocalMachine implements Machine {
   private count = 0
   private seenByPid = new Map<number, Set<number>>()
   // What each window last showed, and when it last changed with no action of ours in between.
-  private readonly last = new Map<string, { signature: string; acted: boolean }>()
+  private readonly last = new Map<string, { signature: string; acted: boolean; since: number }>()
   private readonly restless = new Map<string, number>()
   private lockRead: { at: number; locked: boolean } | undefined
 
@@ -274,7 +274,7 @@ export class LocalMachine implements Machine {
     const signature = indexOf(snapshot).signature()
     const before = this.last.get(windowId)
     if (before && !before.acted && before.signature !== signature) this.restless.set(windowId, Date.now())
-    this.last.set(windowId, { signature, acted: false })
+    this.last.set(windowId, { signature, acted: false, since: before?.signature === signature ? before.since : Date.now() })
     return snapshot
   }
 
@@ -300,6 +300,18 @@ export class LocalMachine implements Machine {
       }
     }
     return now.snapshot.elements[now.at]!
+  }
+
+  /** What to say after a press that cannot be vouched for: accessibility accepts one on a control replaced a moment ago and does nothing with it. */
+  private doubt(windowId: string, target: Element, snapshot: Snapshot): string[] {
+    if (this.changingByItself(windowId)) return ['This window is changing on its own, so check that the step had its effect.']
+    const at = snapshot.elements.indexOf(target)
+    const index = indexOf(snapshot)
+    const alike = at >= 0 && index.indicesWithKey(index.key(at)).length > 1
+    // Under load a window can be rebuilt between the last read and the press without any two reads having differed yet.
+    return alike && Date.now() - (this.last.get(windowId)?.since ?? 0) < HOLD_STILL_MS
+      ? ['Controls here look alike and the window was read only a moment ago, so check that the step had its effect.']
+      : []
   }
 
   private changingByItself(windowId: string): boolean {
@@ -336,10 +348,11 @@ export class LocalMachine implements Machine {
     const target = seen && PRESSES.has(action.do) ? await this.settled(windowId, seen, snapshot) : seen
     const token = target?.handle || undefined
     if (target && !token) throw new IcarusError('unsupported', `That ${target.role} cannot be acted on.`)
+    const doubt = seen && PRESSES.has(action.do) ? this.doubt(windowId, seen, snapshot) : []
     try {
       const notes = await this.carryOut(held, action, target, token)
-      // Accessibility accepts a press on a control that was replaced a moment ago and does nothing with it.
-      return target && this.changingByItself(windowId) ? [...notes, 'This window is changing on its own, so check that the step had its effect.'] : notes
+      // The reads made while finding the control again can be the first to show the window changing.
+      return [...notes, ...(doubt.length ? doubt : target && this.changingByItself(windowId) ? ['This window is changing on its own, so check that the step had its effect.'] : [])]
     } finally {
       const read = this.last.get(windowId)
       if (read) read.acted = true

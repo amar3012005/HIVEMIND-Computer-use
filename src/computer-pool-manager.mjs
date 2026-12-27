@@ -162,7 +162,12 @@ export class ComputerPoolManager {
   async requestHumanTakeover(computerRunId) { return this.transition(computerRunId, 'human') }
   async resumeAgent(computerRunId) { return this.transition(computerRunId, 'agent') }
   async complete(computerRunId, result, evidence = []) { return this.transition(computerRunId, 'completed', { result, evidence }) }
-  async cancel(computerRunId) { return this.transition(computerRunId, 'cancelled') }
+  async cancel(computerRunId) {
+    // Asked twice, it answers the same: the run is cancelled.
+    const run = await this.store.get(computerRunId)
+    if (run?.status === 'cancelled') return run
+    return this.transition(computerRunId, 'cancelled')
+  }
 
   async reclaimExpired() {
     const expired = await this.store.transaction(runs => {

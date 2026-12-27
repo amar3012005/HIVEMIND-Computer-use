@@ -165,7 +165,8 @@ describe('desktop apps', { skip, concurrency: false }, () => {
   /** Clicks the red mark of a drawing in a window put at the given place, and checks where it landed. */
   const clickTheMark = async (route, title, x0) => {
     const window = await page(route, title, `--window-position=${x0},60`, '--window-size=700,500')
-    const looked = await agent.call('observe', { window, picture: true })
+    // Nothing asks for the picture: a drawing has to bring it by itself.
+    const looked = await agent.call('observe', { window })
     assert.equal(looked.images.length, 1, looked.text)
     // The red mark is where the canvas asks to be clicked; find it in the picture itself.
     const [x, y] = middleOfRed(looked.images[0])

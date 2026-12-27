@@ -193,6 +193,7 @@ test('standalone HTTP client can cancel a run and replay its terminal status eve
     })
     const cancelled = await client.cancel(accepted.computer_run_id)
     assert.equal(cancelled.status, 'cancelled')
+    assert.equal((await client.cancel(accepted.computer_run_id)).status, 'cancelled', 'asked twice, the same answer')
     const events = []
     for await (const event of client.events(accepted.computer_run_id)) events.push(event)
     assert.equal(events.at(-1).status, 'cancelled')

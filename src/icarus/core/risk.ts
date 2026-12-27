@@ -106,8 +106,13 @@ const CHROME = /^(?:close|minimi[sz]e|zoom|maximi[sz]e|full ?screen)(?: (?:butto
 
 /** A window whose text does not tell what is in it: a drawing, a game, icons without names. */
 export function textless(snapshot: Snapshot): boolean {
+  // Where a window holds a page or a document, that is what is judged: the address bar and notices around it say nothing about it.
+  const inside: boolean[] = []
+  snapshot.elements.forEach((element, at) => { inside[at] = element.role === 'document' || (element.parent >= 0 && inside[element.parent] === true) })
+  const paged = inside.includes(true)
   let text = 0
-  for (const element of snapshot.elements) {
+  for (const [at, element] of snapshot.elements.entries()) {
+    if (paged && !inside[at]) continue
     if (element.role === 'window' || element.role === 'application' || element.role === 'document') continue
     const name = element.name.trim()
     if (CHROME.test(name)) continue

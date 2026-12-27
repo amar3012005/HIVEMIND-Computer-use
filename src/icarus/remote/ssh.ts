@@ -23,7 +23,8 @@ export function connectSsh(computer: Computer, loginMs = LOGIN_MS): Promise<Conn
   child.stderr.setEncoding('utf8')
   child.stderr.on('data', (chunk: string) => { errors = (errors + chunk).slice(-2000) })
   child.stdin.on('error', () => {})
-  const reason = (): string => errors.split('\n').map(line => line.trim()).filter(line => line && !/^Warning: Permanently added/.test(line)).slice(-2).join(' ').slice(0, 300)
+  // "Broken pipe" only says that ssh had already given up when something was written to it.
+  const reason = (): string => errors.split('\n').map(line => line.trim()).filter(line => line && !/^(?:Warning: Permanently added|client_loop: send disconnect)/.test(line)).slice(-2).join(' ').slice(0, 300).replace(/\.$/, '')
   const unreachable = (why: string): IcarusError => new IcarusError('unreachable', `No access to ${computer.name} (ssh ${computer.ssh}): ${why}.`,
     `Check that \`ssh ${computer.ssh}\` works from a terminal without asking for a password.`)
 

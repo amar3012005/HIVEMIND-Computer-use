@@ -77,7 +77,7 @@ function desktop(pace) {
           const list = (await agent.call('machines', { action: 'list' })).text
           const line = list.split('\n').find(l => l.includes('Changing list'))
           // A desktop window lists each row as an item named by its label, with the button inside.
-          if (line) return { window: /\bw\d+\b/.exec(line)[0], unsure: /changing on its own, so check/, row: new RegExp(`listitem "[^"\\n]*?${NAMES} ?"\\n(?: [^\\n]*\\n)*? +\\[(e\\d+)\\] button "Pick"`, 'g'), stop: () => browser.kill('SIGKILL') }
+          if (line) return { window: /\bw\d+\b/.exec(line)[0], unsure: /so check that the step had its effect/, row: new RegExp(`listitem "[^"\\n]*?${NAMES} ?"\\n(?: [^\\n]*\\n)*? +\\[(e\\d+)\\] button "Pick"`, 'g'), stop: () => browser.kill('SIGKILL') }
         }
         throw new Error('the window did not show')
       },
