@@ -1,17 +1,12 @@
 import { ComputerOperator } from './operator/operator.mjs'
-import { createJevDecisionEngine } from './operator/jev-decision.mjs'
+import { createHostDecisionEngine } from './operator/host-decisions.mjs'
 import { PlaywrightDriver } from './operator/playwright-driver.mjs'
 
 const endpoint = process.env.HM_CDP_ENDPOINT ?? 'http://127.0.0.1:9222'
 const trace = []
 let decisionCalls = 0
 
-const configuredDecisionEngine = createJevDecisionEngine({
-  decisionsUrl: process.env.HM_JEV_DECISIONS_URL ?? 'https://openrouter.ai/api/alpha/decisions',
-  apiKey: process.env.HM_JEV_API_KEY,
-  httpReferer: 'https://next.singulancelabs.com',
-  title: 'HIVE-MIND public Jev canary',
-})
+const configuredDecisionEngine = createHostDecisionEngine()
 const decisionEngine = {
   choose: async input => {
     decisionCalls += 1

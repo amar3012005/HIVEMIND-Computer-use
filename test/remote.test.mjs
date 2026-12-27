@@ -19,6 +19,10 @@ const target = real ? process.env.ICARUS_TEST_SSH_TARGET : 'me@pi.example'
 const farEnv = ['ICARUS_BROWSER_PATH', 'DISPLAY', 'DBUS_SESSION_BUS_ADDRESS', 'XDG_DATA_DIRS', 'CUA_DRIVER_EMBEDDED', 'CUA_DRIVER_RS_TELEMETRY_ENABLED']
   .filter(name => real && process.env[name]).map(name => `${name}='${process.env[name]}'`).join(' ')
 
+// The far end is started by a path only this file uses, so that cutting it here never
+// cuts an agent another test file started at the same time.
+const FAR_CLI = `${path.dirname(CLI)}/./cli.js`
+
 let site
 let hits = 0
 let home
@@ -46,7 +50,7 @@ before(async () => {
   const far = path.join(home.dir, 'far')
   writeFileSync(path.join(home.dir, 'machines.json'), JSON.stringify([
     // The far end keeps its own state, as a second computer would.
-    { name: 'pi', ssh: target, command: `env ICARUS_HOME='${far}' ${real ? `HOME='${home.dir}'` : ''} ICARUS_HEADLESS=1 ${farEnv} '${process.execPath}' '${CLI}' agent` },
+    { name: 'pi', ssh: target, command: `env ICARUS_HOME='${far}' ${real ? `HOME='${home.dir}'` : ''} ICARUS_HEADLESS=1 ${farEnv} '${process.execPath}' '${FAR_CLI}' agent` },
     { name: 'gone', ssh: 'nowhere' },
     { name: 'mute', ssh: 'silent' },
   ]))
@@ -120,7 +124,7 @@ test('a connection cut during a step: unknown, and not sent again', async t => {
   while (hits === before) await sleep(20)
   // The line goes dead while the far end is still at it.
   // With real SSH, the session is killed on the far side; otherwise the far end itself.
-  execFileSync('pkill', ['-KILL', '-f', real ? `^sshd: ${target.split('@')[0]}(@| |$)` : `${CLI} agent`])
+  execFileSync('pkill', ['-KILL', '-f', real ? `^sshd: ${target.split('@')[0]}(@| |$)` : `${FAR_CLI} agent`])
   const cut = await running
   assert.equal(cut.isError, true)
   assert.match(cut.text, /not known whether the step happened/)

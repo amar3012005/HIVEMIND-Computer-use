@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
+import { runDesktopWorker } from './e2b-operator-factory.mjs'
+import { createJevDecisionEngine } from './operator/jev-decision.mjs'
 
 if (!process.env.E2B_API_KEY) throw new Error('E2B_API_KEY is required in this process environment; never commit or log it.')
 if (!process.env.HM_JEV_API_KEY) throw new Error('HM_JEV_API_KEY is required for the opt-in direct OpenRouter public canary; never commit or log it.')
@@ -11,7 +13,6 @@ const template = process.env.E2B_TEMPLATE_NAME ?? 'hm-computer-operator-canary-v
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const outputDir = path.join(root, 'evidence', new Date().toISOString().replaceAll(':', '-'))
 const chromeLog = '/tmp/hm-public-jev-chrome.log'
-const workerLog = '/tmp/hm-public-jev-worker.log'
 const phase = name => console.log(JSON.stringify({ phase: name }))
 
 await mkdir(outputDir, { recursive: true })
@@ -40,17 +41,21 @@ try {
   if (!cdpReady) throw new Error('Chrome CDP endpoint did not become ready')
 
   phase('run_public_worker')
-  const run = await desktop.commands.run(
-    `timeout --signal=TERM --kill-after=5s 60s node public-jev-canary.mjs >${workerLog} 2>&1; status=$?; cat ${workerLog}; printf '\n__HM_WORKER_EXIT=%s\n' "$status"`,
+  const run = await runDesktopWorker(
+    desktop,
+    `timeout --signal=TERM --kill-after=5s 60s node public-jev-canary.mjs 2>&1; status=$?; printf '\n__HM_WORKER_EXIT=%s\n' "$status"`,
     {
       cwd: '/home/user/hm-computer-worker',
       timeoutMs: 75_000,
-      envs: {
-        DISPLAY: ':0',
-        HM_CDP_ENDPOINT: 'http://127.0.0.1:9222',
-        HM_JEV_API_KEY: process.env.HM_JEV_API_KEY,
-        HM_JEV_DECISIONS_URL: process.env.HM_JEV_DECISIONS_URL ?? 'https://openrouter.ai/api/alpha/decisions',
-      },
+      envs: { DISPLAY: ':0', HM_CDP_ENDPOINT: 'http://127.0.0.1:9222' },
+      // The model is asked from here; the desktop gets no key.
+      engine: createJevDecisionEngine({
+        decisionsUrl: process.env.HM_JEV_DECISIONS_URL ?? 'https://openrouter.ai/api/alpha/decisions',
+        apiKey: process.env.HM_JEV_API_KEY,
+        httpReferer: 'https://next.singulancelabs.com',
+        title: 'HIVE-MIND public Jev canary',
+      }),
+      maxCalls: 3,
     },
   )
   phase('capture_evidence')

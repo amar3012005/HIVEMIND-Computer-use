@@ -74,10 +74,15 @@ export function validateComputerSubgoal(input) {
  * it deliberately does not know any website or business workflow.
  */
 export class ComputerPoolManager {
-  constructor({ store, createComputer, maxActive = 2, leaseMs = 15 * 60_000, clock = Date.now } = {}) {
+  constructor({ store, createComputer, destroyComputer = null, warm = 0, maxActive = 2, leaseMs = 15 * 60_000, clock = Date.now } = {}) {
     if (!store?.transaction) throw new TypeError('store.transaction is required')
     if (typeof createComputer !== 'function') throw new TypeError('createComputer is required')
     this.store = store; this.createComputer = createComputer; this.maxActive = maxActive; this.leaseMs = leaseMs; this.clock = clock
+    // Shuts a desktop down by its number alone: after a restart there is no handle left.
+    this.destroyComputer = destroyComputer
+    this.warmTarget = Math.max(Number(warm) || 0, 0)
+    this.warm = []
+    this.warming = new Set()
     this.live = new Map()
     this.provisioning = new Map()
     this.closed = false
@@ -181,34 +186,141 @@ export class ComputerPoolManager {
       }
       return selected
     })
+    // A desktop still being started is closed as soon as it says its number.
+    await Promise.allSettled([...this.provisioning.values(), ...this.warming])
     for (const run of active) await this.#destroy(run.computer_run_id)
+    await Promise.all(this.warm.splice(0).map(computer => this.#closeWarm(computer)))
     return active
+  }
+
+  /**
+   * Once, when the service starts: ends what a process before this one left half done.
+   * Runs that already have a working desktop stay, so they can still be read or cancelled.
+   */
+  async recover() {
+    const interrupted = await this.store.transaction(runs => {
+      const selected = []
+      for (const run of runs) if (run.status === 'starting') {
+        run.status = 'failed'; run.result = { code: 'computer_pool_restarted', message: 'The service restarted while this desktop was starting.' }
+        run.updated_at = iso(this.clock); appendStatusEvent(run, this.clock); selected.push(run.computer_run_id)
+      }
+      return selected
+    })
+    for (const sandboxId of await this.store.warm?.list?.() ?? []) {
+      try {
+        await this.destroyComputer?.(sandboxId)
+        await this.store.warm.remove(sandboxId)
+      } catch { /* It stays written down for the next start; the provider also ends it in time. */ }
+    }
+    await this.closeLeftovers()
+    return interrupted
+  }
+
+  /** Tries again for every ended run whose desktop could not be closed. */
+  async closeLeftovers() {
+    const left = (await this.list()).filter(run => TERMINAL.has(run.status) && run.sandbox_id && !run.desktop_closed_at && !this.provisioning.has(run.computer_run_id))
+    for (const run of left) await this.#destroy(run.computer_run_id)
+    return left.length
+  }
+
+  /** Keeps the asked number of desktops ready, replacing any that stopped working. */
+  async fillWarm() {
+    for (const computer of [...this.warm]) {
+      try { await computer.keepAlive?.() }
+      catch {
+        const at = this.warm.indexOf(computer)
+        if (at >= 0) await this.#closeWarm(...this.warm.splice(at, 1))
+      }
+    }
+    while (!this.closed && this.warm.length + this.warming.size < this.warmTarget) {
+      const work = this.createComputer({ computer_run_id: `warm-${randomUUID()}` }, { onSandbox: id => this.store.warm?.add(id) })
+        .then(async computer => {
+          if (this.closed) await this.#closeWarm(computer)
+          else this.warm.push(computer)
+        })
+        .catch(() => { /* The next round tries again. */ })
+        .finally(() => this.warming.delete(work))
+      this.warming.add(work)
+    }
+    await Promise.all(this.warming)
+  }
+
+  async #takeWarm() {
+    while (this.warm.length) {
+      const computer = this.warm.shift()
+      try {
+        await computer.keepAlive?.()
+        return computer
+      } catch { await this.#closeWarm(computer) }
+    }
+    return null
+  }
+
+  async #closeWarm(computer) {
+    try {
+      await computer.kill?.()
+      await this.store.warm?.remove(computer.sandboxId)
+    } catch { /* Stays written down and is closed at the next start. */ }
   }
 
   async #provision(computerRunId) {
     const run = await this.get(computerRunId)
-    try {
-      const computer = await this.createComputer(run)
-      this.live.set(computerRunId, computer)
-      await this.store.transaction(runs => {
+    if (run?.status !== 'starting') return
+    // The desktop's number is stored as soon as it exists. A run cancelled meanwhile gets none.
+    const onSandbox = async sandboxId => {
+      const wanted = await this.store.transaction(runs => {
         const item = runs.find(candidate => candidate.computer_run_id === computerRunId)
-        item.sandbox_id = computer.sandboxId ?? null; item.status = 'agent'; item.updated_at = iso(this.clock)
-        appendStatusEvent(item, this.clock)
-        return item
+        item.sandbox_id = sandboxId ?? null
+        delete item.desktop_closed_at
+        return item.status === 'starting'
       })
+      if (!wanted) throw new Error('computer_run_no_longer_starting')
+    }
+    try {
+      let computer = await this.#takeWarm()
+      const warm = Boolean(computer)
+      computer ??= await this.createComputer(run, { onSandbox })
+      this.live.set(computerRunId, computer)
+      const started = await this.store.transaction(runs => {
+        const item = runs.find(candidate => candidate.computer_run_id === computerRunId)
+        item.sandbox_id = computer.sandboxId ?? null; item.updated_at = iso(this.clock)
+        delete item.desktop_closed_at
+        if (item.status !== 'starting') return false
+        item.status = 'agent'
+        appendStatusEvent(item, this.clock)
+        return true
+      })
+      // The run now carries the number, so it no longer counts as a spare one.
+      if (warm) await this.store.warm?.remove(computer.sandboxId)
+      if (!started) await this.#destroy(computerRunId)
+      if (warm) void this.fillWarm().catch(() => {})
     } catch (error) {
       await this.store.transaction(runs => {
         const item = runs.find(candidate => candidate.computer_run_id === computerRunId)
+        // A run cancelled or expired while its desktop started stays that way.
+        if (item.status !== 'starting') return null
         item.status = 'failed'; item.result = { code: 'computer_provision_failed', message: String(error?.message || error).slice(0, 240) }; item.updated_at = iso(this.clock)
         appendStatusEvent(item, this.clock)
         return item
       })
+      await this.#destroy(computerRunId)
     }
   }
 
   async #destroy(computerRunId) {
     const computer = this.live.get(computerRunId)
     this.live.delete(computerRunId)
-    await computer?.kill?.().catch(() => {})
+    const run = await this.get(computerRunId)
+    const sandboxId = computer?.sandboxId ?? run?.sandbox_id ?? null
+    if (!computer && (!sandboxId || run?.desktop_closed_at || !this.destroyComputer)) return
+    try {
+      if (computer) await computer.kill?.()
+      else await this.destroyComputer(sandboxId)
+      await this.store.transaction(runs => {
+        const item = runs.find(candidate => candidate.computer_run_id === computerRunId)
+        if (item) item.desktop_closed_at = iso(this.clock)
+        return null
+      })
+    } catch { /* Not marked as closed, so closeLeftovers tries again. */ }
   }
 }

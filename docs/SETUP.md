@@ -21,6 +21,10 @@ npm run build:dom-template
 
 Template build uses E2B and may incur usage. Set `E2B_TEMPLATE_NAME` to the resulting template name if different. It packages the browser worker; local `npm test` does not require E2B.
 
+No model key ever enters a desktop: the worker asks, and the service on your computer calls the model. A template built before this change still expects a key inside the desktop, so build it again if you use model-assisted choosing (`HM_JEV_CANARY=1`).
+
+`HIVEMIND_COMPUTER_POOL_WARM=1` keeps one desktop ready, so the next run starts in under two seconds instead of waiting for a new one. A waiting desktop costs money like any other; it is replaced after 45 minutes and shut down when the service stops.
+
 ## Start pool on host
 
 Use one private control token in both server and client shells. Choose an unused local port (default 8789). Keep token out of shell history where possible.

@@ -34,7 +34,7 @@ for await (const event of client.events(submitted.computer_run_id)) {
 console.log(await client.get(submitted.computer_run_id))
 ```
 
-`ComputerPoolClient` sends bearer token and `X-Hivemind-Organization-Id`. Raw HTTP clients must send those headers and `Content-Type: application/json`; POST body must include matching `organization_id`. Send stable `Idempotency-Key` for retries. Replaying the same key in the same organization returns the existing run ID rather than provisioning another desktop. A different organization cannot read that run: it gets the same `404 not_found` as for an unknown ID. Run IDs are durable within configured local store; in-process E2B handles are not durable across process restarts.
+`ComputerPoolClient` sends bearer token and `X-Hivemind-Organization-Id`. Raw HTTP clients must send those headers and `Content-Type: application/json`; POST body must include matching `organization_id`. Send stable `Idempotency-Key` for retries. Replaying the same key in the same organization returns the existing run ID rather than provisioning another desktop. A different organization cannot read that run: it gets the same `404 not_found` as for an unknown ID. Runs are kept in a SQLite file in the state directory, so their IDs stay valid across restarts. The service also shuts desktops down by their stored number: a run cancelled after a restart closes its desktop, and a run that was still starting when the service stopped is marked `failed`.
 
 ## Routes
 

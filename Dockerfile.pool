@@ -2,7 +2,8 @@ FROM node:22-bookworm-slim
 
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+# The service runs the .mjs files only: no build step, so no compiler is needed.
+RUN npm ci --omit=dev --ignore-scripts
 COPY src ./src
 ENV HIVEMIND_COMPUTER_POOL_HOST=0.0.0.0 \
     HIVEMIND_COMPUTER_POOL_PORT=8789 \
