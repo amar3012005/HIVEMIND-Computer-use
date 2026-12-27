@@ -52,6 +52,10 @@ const pages = {
     response.end('quarterly numbers')
   },
   '/log': (request, response, url) => { log.push(url.searchParams.get('i')); response.writeHead(204); response.end() },
+  '/opener': (request, response) => {
+    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+    response.end(`<p>Opener ready</p><button onclick="window.open('http://localhost:${request.socket.localPort}/other', 'o', 'width=300,height=200')">Open elsewhere</button>`)
+  },
   '/plain-secret': `<label>Password <input type="password" value="alpha-hidden-1"></label><label>Name <input value="shown-name"></label>`,
   '/shadow-secret': `<p>Settings</p><div id="host"></div>
     <script>document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '<label>API key <input value="bravo-hidden-2"></label>'</script>`,
@@ -226,5 +230,20 @@ describe('browser', { skip, concurrency: false }, () => {
     agent = startServer({ env: env(home.dir) })
     await agent.start()
     assert.match(await open('/login'), /Welcome back/)
+  })
+
+  it('finishes a task whatever else is open, and reads nothing it was not allowed to', async () => {
+    const text = await open('/opener')
+    const acted = await act(text, { do: 'click', ref: ref(text, 'Open elsewhere') })
+    assert.equal(acted.isError, false, acted.text)
+    assert.match((await agent.call('machines', {})).text, /localhost/, 'a window of a site nobody allowed is open')
+    await agent.call('task', { action: 'begin', goal: 'see the opener', done_when: [{ text: 'Opener ready' }, { gone: 'Other page' }] })
+    const look = await agent.call('observe', { window: window_(text) })
+    const done = await agent.call('task', { action: 'finish', proof: { observation: observationId(look.text), text: 'Opener ready' } })
+    assert.equal(done.isError, false, done.text)
+    // Named, it is asked about like any look, and without a yes it proves nothing.
+    await agent.call('task', { action: 'begin', goal: 'see the other site', done_when: [{ window: 'localhost', text: 'Other page' }] })
+    const refused = await agent.call('task', { action: 'finish' })
+    assert.equal(refused.isError, true, refused.text)
   })
 })

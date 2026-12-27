@@ -597,11 +597,14 @@ export class Session {
     }
     if (!condition.text && !condition.gone) return { met: windows.length > 0, why: windows.length ? '' : `no window ${quote(condition.window ?? '', 40)}` }
 
+    // With no window named, what may be read is read, and nobody is asked to open up the rest.
+    const named = condition.window !== undefined || condition.title !== undefined
     let shown = ''
     let read = 0
     for (const { machine, window } of windows) {
       const scope = scopeOf(window, machine.id)
       if (this.allowed(scope) !== true) {
+        if (!named) continue
         if (!ask || await this.gate(machine, window, context)) { parts.push(`${scopeName(scope)} may not be read yet`); continue }
       }
       try {
@@ -618,7 +621,7 @@ export class Session {
     if (condition.gone) {
       // A window that closed has certainly stopped showing it; one that could not be read proves nothing.
       if (lower.includes(condition.gone.toLowerCase())) parts.push(`${quote(condition.gone, 80)} is still shown`)
-      else if (windows.length && !read) parts.push('the window could not be read')
+      else if ((windows.length || !named) && !read) parts.push('no window could be read')
     }
     if (condition.text && !read && !parts.length) parts.push('no window to read')
     return { met: parts.length === 0, why: parts.join('; ') }
