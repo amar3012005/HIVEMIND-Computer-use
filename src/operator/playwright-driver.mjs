@@ -41,13 +41,19 @@ export class PlaywrightDriver {
   async navigate(url) { this.#assertAllowed(url); await this.page.goto(url, { waitUntil: 'domcontentloaded' }); this.#assertAllowed(this.page.url()) }
 
   async observe() {
-    const raw = await this.page.locator(CANDIDATE_SELECTOR).evaluateAll(elements => elements
-      .filter(element => {
+    // Each candidate keeps the very element it was read from. Looking it up again by its
+    // number would count hidden elements too and land on a neighbour.
+    await Promise.all([...this.locators.values()].map(handle => handle.dispose().catch(() => {})))
+    const elements = await this.page.locator(CANDIDATE_SELECTOR).elementHandles()
+    const raw = await this.page.evaluate(elements => elements
+      .map((element, position) => ({ element, position }))
+      .filter(({ element }) => {
         const style = getComputedStyle(element)
         return style.visibility !== 'hidden' && style.display !== 'none' && element.getClientRects().length > 0
       })
       .slice(0, 100)
-      .map((element, index) => ({
+      .map(({ element, position }, index) => ({
+        position,
         id: `dom-${index}`,
         role: element.getAttribute('role') ?? element.tagName.toLowerCase(),
         name: element.getAttribute('aria-label') ?? element.getAttribute('title') ?? element.textContent?.trim() ?? '',
@@ -55,9 +61,10 @@ export class PlaywrightDriver {
         href: element.getAttribute('href') ?? undefined,
         editable: element.matches('input,textarea,[contenteditable="true"]'),
         disabled: 'disabled' in element && Boolean(element.disabled),
-      })))
-    const candidates = raw.filter(candidate => !candidate.disabled)
-    this.locators = new Map(candidates.map(candidate => [candidate.id, this.page.locator(CANDIDATE_SELECTOR).nth(Number(candidate.id.slice(4)))]))
+      })), elements)
+    const enabled = raw.filter(candidate => !candidate.disabled)
+    this.locators = new Map(enabled.map(candidate => [candidate.id, elements[candidate.position]]))
+    const candidates = enabled.map(({ position, ...candidate }) => candidate)
     const snapshot = { url: this.page.url(), title: await this.page.title(), candidates }
     return { ...snapshot, stateHash: stateHash(snapshot) }
   }
