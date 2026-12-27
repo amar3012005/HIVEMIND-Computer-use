@@ -32,7 +32,7 @@ Ask your agent:
 
 > Using ICARUS computer-use, open https://example.com in its browser and tell me the heading.
 
-The first use of any app or site asks you, looking included. Your agent asks, or the ICARUS console opens in your browser. Allow `example.com` and the agent answers "Example Domain". If no window can open (a server, an SSH login), run `npx -y icarus-computer-use console` there and open the address it prints.
+The first use of any app or site asks you, looking included. Your agent asks, or the ICARUS console opens in your browser. Allow `example.com` and the agent answers "Example Domain". If no window can open (a server, an SSH login), run `node dist/cli.js console` there and open the address it prints.
 
 ## What it can use
 
@@ -88,7 +88,7 @@ Measured on an Apple M5 Max (18 cores) with Google Chrome, two runs, on 27 Decem
 | Wrong clicks on a page that keeps changing | 0 of 100 in each run (the rest refused) |
 | 20 small web tasks done by Claude Code (Sonnet), three runs | 19 or 20 finished and proven; 8 to 15 seconds each in the recorded run |
 
-In the two runs that missed one, a step waited for a person's approval with nobody there to give it, and nothing was pressed. These are pages served on the same computer; real sites add their own loading time. Measure yours with `npx -y icarus-computer-use bench`; `bench --tasks` uses your Claude plan.
+In the two runs that missed one, a step waited for a person's approval with nobody there to give it, and nothing was pressed. These are pages served on the same computer; real sites add their own loading time. Measure yours with `node dist/cli.js bench`; `bench --tasks` uses your Claude plan.
 
 ## Settings
 
@@ -107,7 +107,7 @@ In the two runs that missed one, a step waited for a person's approval with nobo
 | `ICARUS_CLOUD_MINUTES` | Life of a cloud desktop, 5 to 60 | 30 |
 | `ICARUS_E2B_TEMPLATE` | E2B template for the cloud desktop | E2B's desktop |
 
-`npx -y icarus-computer-use --help` lists every command.
+`node dist/cli.js --help` lists every command.
 
 ## The E2B pool service
 

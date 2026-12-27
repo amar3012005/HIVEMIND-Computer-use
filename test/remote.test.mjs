@@ -3,7 +3,7 @@
 // really logs in (and ICARUS_TEST_SSH_TARGET to user@host), the same checks run over real SSH.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { chmodSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -197,4 +197,16 @@ test('the command line adds and removes a computer', { skip: real && 'uses the s
   assert.match((await run('computers')).out, /box {2}ssh nowhere/)
   assert.match((await run('remove', 'box')).out, /Removed box/)
   assert.doesNotMatch((await run('computers')).out, /box/)
+})
+
+// Where the script looks besides the PATH it is given.
+const installedHere = ['/usr/bin', '/bin', '/usr/local/bin', '/opt/homebrew/bin'].some(folder => existsSync(path.join(folder, 'icarus-computer-use')))
+
+test('a computer without ICARUS is said to be without it', { skip: (real && 'uses the stand-in for ssh') || (installedHere && 'ICARUS is installed on this computer') }, async () => {
+  const bare = tempHome()
+  const env = { ...process.env, HOME: bare.dir, PATH: '/usr/bin:/bin', ICARUS_HOME: bare.dir, ICARUS_SSH_BIN: fakeSsh(bare.dir) }
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const said = spawnSync(process.execPath, [CLI, 'add', `bare${attempt}`, 'me@bare.example'], { env, encoding: 'utf8', timeout: 30_000 })
+    assert.match(said.stdout + said.stderr, /ICARUS is not installed on bare\d/)
+  }
 })
