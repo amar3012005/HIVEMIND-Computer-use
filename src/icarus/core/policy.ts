@@ -45,6 +45,7 @@ export function scopeOf(window: WindowInfo, machine: string): string {
 }
 
 export function scopeName(scope: string): string {
+  if (scope.startsWith('points:')) return `point clicks in ${scopeName(scope.slice(7))}`
   const [kind, ...rest] = scope.replace(/^.*\//, '').split(':')
   const name = rest.join(':')
   if (kind === 'app') return `the app ${name}`

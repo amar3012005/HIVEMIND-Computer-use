@@ -8,6 +8,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { receiptLine } from '../core/session.js'
+import { POINT_ONCE, POINT_TASK } from '../core/approvals.js'
 import { scopeName } from '../core/policy.js'
 import type { Store } from '../core/store.js'
 import { page, refusedPage } from './page.js'
@@ -107,7 +108,10 @@ export async function startConsole(store: Store, options: { port?: number } = {}
     if (path === '/api/decide') {
       const row = store.approval(Number(body.id))
       const yes = body.yes === true
-      const answer = yes && row?.kind === 'scope' ? (body.choice === 'always' ? 'always' : 'this task') : ''
+      const answer = !yes ? ''
+        : row?.kind === 'scope' ? (body.choice === 'always' ? 'always' : 'this task')
+        : row?.kind === 'point' ? (body.choice === 'task' ? POINT_TASK : POINT_ONCE)
+        : ''
       const done = !!row && store.decide(row.id, yes ? 'granted' : 'denied', answer)
       return json(response, done ? 200 : 409, done ? { ok: true } : { error: 'That request is no longer waiting.' })
     }

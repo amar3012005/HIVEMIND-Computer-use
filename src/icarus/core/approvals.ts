@@ -8,9 +8,12 @@ import type { ApprovalRow, Store } from './store.js'
 
 export type ScopeAnswer = 'this task' | 'always'
 
+export const POINT_ONCE = 'this click'
+export const POINT_TASK = 'every point click here for this task'
+
 export interface Request {
   task: number | null
-  kind: 'step' | 'scope'
+  kind: 'step' | 'scope' | 'point'
   scope: string
   summary: string
   fingerprint: string
@@ -59,7 +62,8 @@ export async function requestApproval(store: Store, request: Request, ask: AskUs
   let elicited: Promise<void> | undefined
   let asked = false
   if (ask.elicit) {
-    elicited = ask.elicit(request.summary, request.kind === 'scope' ? ['this task', 'always'] : null)
+    const choices = request.kind === 'scope' ? ['this task', 'always'] : request.kind === 'point' ? [POINT_ONCE, POINT_TASK] : null
+    elicited = ask.elicit(request.summary, choices)
       .then(answer => {
         if (!answer) return
         asked = true

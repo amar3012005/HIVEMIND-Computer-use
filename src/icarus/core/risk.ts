@@ -4,7 +4,7 @@
  * wins: an agent can make a step need a person, never the other way round.
  */
 import { indexOf } from './match.js'
-import type { Action, Effect, Element, Snapshot } from './types.js'
+import type { Action, Effect, Element, Snapshot, Under } from './types.js'
 
 /** Effects only a person can allow, one step at a time. */
 export const RISKY: ReadonlySet<Effect> = new Set<Effect>(['sign_in', 'credentials', 'send', 'publish', 'delete', 'pay', 'other'])
@@ -13,6 +13,8 @@ export interface Judgement {
   effect: Effect
   risky: boolean
   why: string
+  /** A click on an unknown point of a picture, which a person may allow for a whole task. */
+  standing?: boolean
 }
 
 const words = (...list: string[]): RegExp => new RegExp(`(?<![\\p{L}\\p{N}])(?:${list.join('|')})(?![\\p{L}\\p{N}])`, 'iu')
@@ -100,15 +102,38 @@ function entering(element: Element | undefined, snapshot: Snapshot): [Effect, st
 }
 
 const TEXT_ROLES = new Set(['textbox', 'password', 'combobox', 'searchbox', 'spinbutton'])
+const CHROME = /^(?:close|minimi[sz]e|zoom|maximi[sz]e|full ?screen)(?: (?:button|window))?$/i
 
-export function judge(action: Action, element: Element | undefined, snapshot: Snapshot, at: number): Judgement {
-  const [seen, why] = see(action, element, snapshot, at)
-  const declared = action.effect
-  if (declared && RISKY.has(declared) && !RISKY.has(seen)) return { effect: declared, risky: true, why: 'the agent says so' }
-  return { effect: seen, risky: RISKY.has(seen), why }
+/** A window whose text does not tell what is in it: a drawing, a game, icons without names. */
+export function textless(snapshot: Snapshot): boolean {
+  let text = 0
+  for (const element of snapshot.elements) {
+    if (element.role === 'window' || element.role === 'application' || element.role === 'document') continue
+    const name = element.name.trim()
+    if (CHROME.test(name)) continue
+    if (element.actionable && name) return false
+    text += name.length + (element.value && element.value !== element.name ? element.value.length : 0)
+  }
+  return text < 40
 }
 
-function see(action: Action, element: Element | undefined, snapshot: Snapshot, at: number): [Effect, string] {
+/** What is at a point or has the keyboard can only make a step stricter. */
+function graver(under: Under, snapshot: Snapshot, enter: boolean): [Effect, string] | undefined {
+  const element: Element = { ...under, handle: '', states: [], actionable: true, parent: -1 }
+  const [effect, why] = enter && TEXT_ROLES.has(element.role) ? entering(element, snapshot) : pressing(element, snapshot, -1)
+  return RISKY.has(effect) && effect !== 'other' ? [effect, why] : undefined
+}
+
+export function judge(action: Action, element: Element | undefined, snapshot: Snapshot, at: number, under?: Under): Judgement {
+  const [seen, why] = see(action, element, snapshot, at, under)
+  const declared = action.effect
+  if (declared && RISKY.has(declared) && !RISKY.has(seen)) return { effect: declared, risky: true, why: 'the agent says so' }
+  const unknownPoint = action.do === 'click' && !element && seen === 'other' && !isMessaging(snapshot)
+    && !(declared && declared !== 'other' && RISKY.has(declared))
+  return { effect: seen, risky: RISKY.has(seen), why, ...(unknownPoint ? { standing: true } : {}) }
+}
+
+function see(action: Action, element: Element | undefined, snapshot: Snapshot, at: number, under?: Under): [Effect, string] {
   const typesInto = element !== undefined && TEXT_ROLES.has(element.role)
   switch (action.do) {
     case 'scroll':
@@ -130,7 +155,7 @@ function see(action: Action, element: Element | undefined, snapshot: Snapshot, a
     case 'uncheck':
       return element ? pressing(element, snapshot, at) : ['other', 'there is no element to judge']
     case 'click': {
-      if (!element) return ['other', 'a point in a picture, so what it does is unknown']
+      if (!element) return (under && graver(under, snapshot, false)) || ['other', 'a point in a picture, so what it does is unknown']
       return pressing(element, snapshot, at)
     }
     case 'press': {
@@ -142,6 +167,11 @@ function see(action: Action, element: Element | undefined, snapshot: Snapshot, a
       if (enter && command) return ['send', 'this shortcut usually sends']
       if ((key === 'delete' || key === 'backspace') && !typesInto && (command || held.has('shift') || FILE_MANAGERS.test(snapshot.window.app))) return ['delete', 'this key removes what is selected']
       if ((enter || key === 'space') && element && !typesInto && PRESSABLE.has(element.role)) return pressing(element, snapshot, at)
+      // Without a named element the key goes to whatever has the keyboard, e.g. after a click by point.
+      if ((enter || key === 'space') && !element && under && (enter || !TEXT_ROLES.has(under.role))) {
+        const meant = graver(under, snapshot, enter)
+        if (meant) return meant
+      }
       if (enter) {
         if (typesInto) return held.has('shift') ? ['edit', 'a new line'] : entering(element, snapshot)
         if (isMessaging(snapshot)) return ['send', 'Enter sends a message in this app']

@@ -7,16 +7,17 @@
  */
 import { createHash } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { requestApproval, type AskUser } from './approvals.js'
+import { POINT_TASK, requestApproval, type AskUser } from './approvals.js'
 import { errorText, IcarusError } from './errors.js'
 import { describe, findAgain, indexOf, RefBook } from './match.js'
 import { readRules, scopeName, scopeOf, verdict } from './policy.js'
+import { stillShows } from './pictures.js'
 import { fence, renderChanges, renderFull, windowHeading, type Observation } from './render.js'
-import { judge, type Judgement } from './risk.js'
+import { judge, textless, type Judgement } from './risk.js'
 import { maskSecrets } from './secrets.js'
 import type { ActionRow, Store, TaskRow } from './store.js'
 import { clip, quote, safeUrl } from './text.js'
-import { ACTION_KINDS, type Action, type Element, type Machine, type Picture, type Snapshot, type WindowInfo } from './types.js'
+import { ACTION_KINDS, type Action, type Element, type Machine, type Picture, type Snapshot, type Under, type WindowInfo } from './types.js'
 
 export const CONSOLE_MARK = 'ICARUS · console'
 /** Where the operating system asks for passwords and permissions: never seen, never touched. */
@@ -26,6 +27,7 @@ const SETTLE_MORE_MS = 100
 const MAX_ACTIONS = 20
 const OPENS: ReadonlySet<string> = new Set(['click', 'press', 'check', 'uncheck', 'select'])
 const KEPT_OBSERVATIONS = 60
+const KEPT_PICTURES = 8
 
 export interface Reply {
   text: string
@@ -59,6 +61,14 @@ export interface TaskInput {
 interface Seen extends Observation {
   windowId: string
   seq: number
+  /** The picture the agent got with this observation: what its points refer to. */
+  picture?: Picture
+}
+
+/** The picture a click by point was chosen from, and whether our own steps have run since. */
+interface Shot {
+  picture: Picture
+  loose: boolean
 }
 
 interface Tracked {
@@ -73,7 +83,7 @@ type Step =
 type Prepared =
   | { kind: 'done'; step: Step }
   | { kind: 'scope'; window: WindowInfo }
-  | { kind: 'approve'; fingerprint: string; summary: string; key: string }
+  | { kind: 'approve'; fingerprint: string; summary: string; key: string; points?: string }
 
 class Mutex {
   private tail: Promise<unknown> = Promise.resolve()
@@ -174,6 +184,20 @@ export class Session {
     this.observations.set(seen.id, seen)
     while (this.observations.size > KEPT_OBSERVATIONS) this.observations.delete(this.observations.keys().next().value!)
     return seen
+  }
+
+  /** Takes a picture and keeps it with the observation, so that a point in it means something later. */
+  private async attach(machine: Machine, seen: Seen): Promise<{ note: string; picture?: Picture }> {
+    if (!machine.picture) return { note: 'This machine cannot take pictures.' }
+    try {
+      const picture = await this.lock(machine).run(() => machine.picture!(seen.windowId))
+      seen.picture = picture
+      const older = [...this.observations.values()].filter(o => o.picture).slice(0, -KEPT_PICTURES)
+      for (const old of older) delete old.picture
+      return { note: `Picture: ${picture.width}×${picture.height}. To click a point in it, act on ${seen.id} with x and y.`, picture }
+    } catch (error) {
+      return { note: `No picture: ${errorText(error)}` }
+    }
   }
 
   private openTask(): TaskRow | undefined {
@@ -333,14 +357,11 @@ export class Session {
     if (input.since && !before) text = `Observation ${input.since} is no longer kept; here is the whole window.\n${text}`
     text += this.unknownNote(machine)
 
-    if (!input.picture) return { text }
-    if (!machine.picture) return { text: `${text}\nThis machine cannot take pictures.` }
-    try {
-      const picture = await this.lock(machine).run(() => machine.picture!(window.id))
-      return { text: `${text}\nPicture: ${picture.width}×${picture.height}. To click a point in it, act with x and y.`, picture }
-    } catch (error) {
-      return { text: `${text}\nNo picture: ${errorText(error)}` }
-    }
+    const little = needsPicture(snapshot)
+    if (!input.picture && !little) return { text }
+    const { note, picture } = await this.attach(machine, seen)
+    if (!input.picture) text += '\nThe text shows little of this window, so a picture comes with it.'
+    return { text: `${text}\n${note}`, ...(picture ? { picture } : {}) }
   }
 
   private overLimit(task: TaskRow): Reply | null {
@@ -380,7 +401,8 @@ export class Session {
       const limit = task && this.overLimit(task)
       if (limit) { stop = limit.text; break }
 
-      const step: Step = await this.step(machine, seen.windowId, action, tracked, current, context)
+      const shot = isPoint(action) ? { picture: seen.picture!, loose: ran > 0 } : undefined
+      const step: Step = await this.step(machine, seen.windowId, action, tracked, current, context, shot)
         .catch(error => ({ ok: false as const, reason: errorText(error) }))
       if (!step.ok) { stop = step.reason; if (step.after !== undefined) current = step.after; break }
       ran += 1
@@ -412,19 +434,29 @@ export class Session {
       ? `Stopped at step ${ran + 1} of ${total}: ${stop}${ran ? ` Steps 1–${ran} ran.` : ' Nothing was done.'}`
       : total === 1 ? 'Done.' : `All ${total} steps done.`
     let view = ''
+    let picture: Picture | undefined
     if (current) {
       const scope = scopeOf(current.window, machine.id)
       if (this.allowed(scope) !== true) view = `\nThe window now shows ${scopeName(scope)}, which the agent may not read yet. Call observe on ${seen.windowId} to ask the person.`
-      else view = `\n${renderChanges(seen, this.remember(machine, seen.windowId, current))}`
+      else {
+        const next = this.remember(machine, seen.windowId, current)
+        view = `\n${renderChanges(seen, next)}`
+        // After a click by point, or where the text shows little, the result is in the picture.
+        if (actions.some(isPoint) || needsPicture(current)) {
+          const shot = await this.attach(machine, next)
+          view += `\n${shot.note}`
+          picture = shot.picture
+        }
+      }
     } else if (ran) view = `\nWindow ${seen.windowId} is gone. List the windows with machines.`
-    return { text: `${head}${done.length ? `\n${done.join('\n')}` : ''}${view}`, ...(stop ? { isError: true } : {}) }
+    return { text: `${head}${done.length ? `\n${done.join('\n')}` : ''}${view}`, ...(stop ? { isError: true } : {}), ...(picture ? { picture } : {}) }
   }
 
-  private async step(machine: Machine, windowId: string, action: Action, tracked: Map<string, Tracked>, current: Snapshot | null, context: CallContext): Promise<Step> {
+  private async step(machine: Machine, windowId: string, action: Action, tracked: Map<string, Tracked>, current: Snapshot | null, context: CallContext, shot?: Shot): Promise<Step> {
     let approved: { id: number; fingerprint: string } | null = null
     let fresh = current
     for (let round = 0; round < 6; round += 1) {
-      const prepared: Prepared = await this.lock(machine).run(() => this.attempt(machine, windowId, action, tracked, fresh, approved))
+      const prepared: Prepared = await this.lock(machine).run(() => this.attempt(machine, windowId, action, tracked, fresh, approved, shot))
       if (prepared.kind === 'done') return prepared.step
       fresh = null // a person takes time: read the window again
       if (prepared.kind === 'scope') {
@@ -436,20 +468,21 @@ export class Session {
       // An earlier yes for this target that was given for a different picture of the window is over.
       this.store.voidOtherSteps(prepared.key, prepared.fingerprint)
       const decision = await requestApproval(this.store, {
-        task: task?.id ?? null, kind: 'step', scope: prepared.key, fingerprint: prepared.fingerprint, summary: prepared.summary,
+        task: task?.id ?? null, kind: prepared.points ? 'point' : 'step', scope: prepared.key, fingerprint: prepared.fingerprint, summary: prepared.summary,
       }, { elicit: context.elicit, notify: this.notify }, context.signal)
       if (decision.state === 'no') return { ok: false, reason: `${decision.why} That step was not run.` }
       if (decision.state === 'waiting') {
         return { ok: false, reason: `This step needs a person (request #${decision.id}): ${prepared.summary} ${decision.how} When they have answered, call act again with the remaining steps.` }
       }
       approved = { id: decision.id, fingerprint: prepared.fingerprint }
+      if (prepared.points && decision.answer === POINT_TASK) this.store.grant(prepared.points, task ? `task:${task.id}` : this.store.owner)
     }
     return { ok: false, reason: 'The window kept changing while waiting. Look again.' }
   }
 
   /** One locked look-judge-do. Returns early when a person has to be asked. */
   private async attempt(machine: Machine, windowId: string, action: Action, tracked: Map<string, Tracked>,
-    given: Snapshot | null, approved: { id: number; fingerprint: string } | null): Promise<Prepared> {
+    given: Snapshot | null, approved: { id: number; fingerprint: string } | null, shot?: Shot): Promise<Prepared> {
     const refuse = (reason: string, after?: Snapshot): Prepared => ({ kind: 'done', step: { ok: false, reason, ...(after ? { after } : {}) } })
     const snapshot = given ?? await this.look(machine, windowId)
     if (this.allowed(scopeOf(snapshot.window, machine.id)) !== true) return { kind: 'scope', window: snapshot.window }
@@ -468,7 +501,16 @@ export class Session {
         return refuse(errorText(error), snapshot)
       }
     }
-    const judgement = judge(action, element, snapshot, at)
+    // A point only means something on the window as the agent saw it.
+    if (shot) {
+      const same = await stillShows(shot.picture, () => machine.picture!(windowId), { x: action.x!, y: action.y! }, shot.loose)
+      if (!same) return refuse('The window looks different from the picture that point was chosen from, so nothing was clicked. Choose the point again from the new picture.', snapshot)
+    }
+    let under: Under | undefined
+    let readable = true
+    if (shot) under = await machine.under?.(windowId, { x: action.x!, y: action.y! }).catch(() => { readable = false; return undefined })
+    else if (action.do === 'press' && !action.ref) under = await machine.under?.(windowId, 'focus').catch(() => undefined)
+    const judgement = judge(action, element, snapshot, at, under)
     const window = snapshot.window
 
     // Where the step would take the page must be allowed before it goes there.
@@ -489,9 +531,13 @@ export class Session {
     }
 
     let approval: number | null = null
-    if (judgement.risky) {
+    // A person may have allowed every click on unknown points here for this task.
+    const points = judgement.standing && readable ? `points:${scopeOf(window, machine.id)}` : undefined
+    const task = this.openTask()
+    const allowedHere = !!points && this.store.granted(points, [this.store.owner, ...(task ? [`task:${task.id}`] : [])])
+    if (judgement.risky && (approved || !allowedHere)) {
       const fingerprint = print(machine.id, snapshot, action, at, key)
-      if (!approved) return { kind: 'approve', fingerprint, summary: summary(action, element, snapshot, at, judgement), key }
+      if (!approved) return { kind: 'approve', fingerprint, summary: summary(action, element, snapshot, at, judgement), key, ...(points ? { points } : {}) }
       if (approved.fingerprint !== fingerprint) {
         this.store.spend(approved.id)
         return refuse('The window changed after the person said yes, so that yes no longer counts. Nothing was done. Look again.', snapshot)
@@ -724,11 +770,21 @@ export function checkUrl(url: string): void {
   }
 }
 
+const isPoint = (action: Action): boolean => action.do === 'click' && !action.ref
+
+/** A machine that can tell says so itself; otherwise the text is judged. */
+const needsPicture = (snapshot: Snapshot): boolean => snapshot.visual ?? textless(snapshot)
+
 function invalid(action: Action, seen: Seen): string | null {
   if (!action || !ACTION_KINDS.includes(action.do)) return `"do" must be one of ${ACTION_KINDS.join(', ')}.`
   if (action.ref !== undefined && !seen.refs.has(action.ref)) return `${quote(String(action.ref), 20)} is not in observation ${seen.id}.`
   const point = Number.isFinite(action.x) && Number.isFinite(action.y)
-  if (action.do === 'click' && !action.ref && !point) return 'click needs a ref, or x and y in a picture.'
+  if (isPoint(action)) {
+    if (!point) return 'click needs a ref, or x and y in a picture.'
+    if (!seen.picture) return `x and y are points of a picture, and observation ${seen.id} has none. Call observe with picture: true first.`
+    const { width, height } = seen.picture
+    if (action.x! < 0 || action.y! < 0 || action.x! >= width || action.y! >= height) return `${action.x}, ${action.y} is outside the picture (${width}×${height}).`
+  }
   if (['type', 'set', 'select', 'check', 'uncheck', 'upload'].includes(action.do) && !action.ref) return `${action.do} needs a ref.`
   if (action.do === 'type' && typeof action.text !== 'string') return 'type needs text.'
   if ((action.do === 'set' || action.do === 'select') && typeof action.value !== 'string') return `${action.do} needs a value.`

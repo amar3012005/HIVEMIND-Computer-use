@@ -129,6 +129,10 @@ export function serveAgent(input: Readable, output: Writable, machines: { local:
         if (!machine.picture) throw new IcarusError('unsupported', 'This machine cannot take pictures.')
         return machine.picture(windowId)
       }
+      case 'under': {
+        const machine = await owner(windowId)
+        return await machine.under?.(windowId, params.point as { x: number; y: number } | 'focus') ?? null
+      }
       default: throw new IcarusError('unsupported', `The other computer does not know ${JSON.stringify(String(method))}. Both ends should run the same version.`)
     }
   }

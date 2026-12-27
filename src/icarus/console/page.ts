@@ -63,6 +63,8 @@ function draw(s) {
   const waiting = s.waiting.map(w => {
     const buttons = w.kind === 'scope'
       ? [button('Allow for this task', 'yes', () => act('/api/decide', { id: w.id, yes: true, choice: 'this task' }), 'yes-' + w.id), button('Always allow', 'no', () => act('/api/decide', { id: w.id, yes: true, choice: 'always' }), 'always-' + w.id)]
+      : w.kind === 'point'
+      ? [button('Yes, this click', 'yes', () => act('/api/decide', { id: w.id, yes: true }), 'yes-' + w.id), button('Allow every point click here for this task', 'no', () => act('/api/decide', { id: w.id, yes: true, choice: 'task' }), 'task-' + w.id)]
       : [button('Yes, do this step', 'yes', () => act('/api/decide', { id: w.id, yes: true }), 'yes-' + w.id)]
     buttons.push(button('No', 'no', () => act('/api/decide', { id: w.id, yes: false }), 'no-' + w.id))
     return el('div', { className: 'card' }, el('div', null, w.summary), el('div', { className: 'quiet' }, 'No answer by ' + new Date(w.expires).toLocaleTimeString() + ' counts as no.'), el('div', { className: 'buttons' }, ...buttons))

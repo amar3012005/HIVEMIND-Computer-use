@@ -10,7 +10,9 @@ import { resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { IcarusError } from '../core/errors.js'
 import { describe, findAgain, indexOf } from '../core/match.js'
-import type { Action, Element, Machine, Picture, Snapshot, WindowInfo } from '../core/types.js'
+import { cover, decodePng, encodePng } from '../core/pictures.js'
+import { isSecretField } from '../core/secrets.js'
+import type { Action, Element, Machine, Picture, Snapshot, Under, WindowInfo } from '../core/types.js'
 import { toElements, type RawNode } from './tree.js'
 
 interface Driver {
@@ -24,6 +26,10 @@ interface Held {
   app: string
   title: string
   bounds?: { x: number; y: number; width: number; height: number }
+  /** The controls of the latest look. */
+  elements?: Element[]
+  /** How the last picture relates to the screen. */
+  shot?: { x: number; y: number; scale: number }
 }
 
 interface Answer {
@@ -252,10 +258,11 @@ export class LocalMachine implements Machine {
     const held = this.window(windowId)
     const { data } = await this.state(held, { tree_format: 'elements', include_screenshot: false, max_elements: 5000, timeout_ms: 4000 })
     const elements = toElements((data.elements ?? []) as RawNode[], (data.observations ?? []) as RawNode[])
+    held.elements = elements
     const title = typeof data.window_title === 'string' && data.window_title ? data.window_title : held.title
     held.title = title
     const notes: string[] = []
-    if (!elements.some(e => e.actionable) && elements.length <= 1) notes.push('This window shows no elements. Ask for a picture (observe with picture: true) and click by point.')
+    if (!elements.some(e => e.actionable) && elements.length <= 1) notes.push('This window shows no elements.')
     const snapshot: Snapshot = {
       window: { ...this.info(held), title },
       elements,
@@ -347,7 +354,8 @@ export class LocalMachine implements Machine {
         if (action.do !== 'click' && target!.states.includes('checked') === (action.do === 'check')) return [`already ${action.do === 'check' ? 'ticked' : 'unticked'}`]
         const count = action.double ? { count: 2 } : {}
         if (!target) {
-          await this.foregroundIfNeeded(held, 'click', { x: action.x, y: action.y, ...count })
+          // Drawings and games often ignore events sent to a window in the background.
+          await this.send(held, 'click', { x: Math.round(action.x!), y: Math.round(action.y!), ...count, delivery_mode: 'foreground' })
           return []
         }
         // A menu item that opens a dialog freezes some Linux apps when pressed through accessibility.
@@ -446,12 +454,41 @@ export class LocalMachine implements Machine {
   async picture(windowId: string): Promise<Picture> {
     await this.ready()
     const held = this.window(windowId)
-    // A picture cannot be trusted to hide what is typed into a password field, so such a window gets none.
-    if ((await this.snapshot(windowId)).elements.some(e => e.secret)) throw new IcarusError('no_picture', 'This window has a password field, so no picture of it is taken.')
+    const secrets = (await this.snapshot(windowId)).elements.filter(isSecretField)
+    // A password field whose place is not known cannot be covered, so such a window gets no picture.
+    if (secrets.some(e => !e.frame)) throw new IcarusError('no_picture', 'This window has a password field that cannot be covered, so no picture of it is taken.')
     const { data, images } = await this.state(held, { include_screenshot: true, include_accessibility_tree: false })
     const image = images[0]
     if (!image) throw new IcarusError('no_picture', 'No picture came back. On macOS, check that Screen & System Audio Recording is allowed.')
-    return { data: image.dataBase64, mimeType: image.mimeType, width: data.screenshot_width, height: data.screenshot_height }
+    const bounds = data.window_bounds ?? held.bounds
+    const scale = bounds?.width && data.screenshot_width ? data.screenshot_width / bounds.width : 1
+    held.shot = { x: bounds?.x ?? 0, y: bounds?.y ?? 0, scale }
+    let bytes = image.dataBase64
+    if (secrets.length) {
+      const pixels = decodePng(Buffer.from(bytes, 'base64'))
+      if (!pixels) throw new IcarusError('no_picture', 'This window has a password field and the picture could not be edited to cover it.')
+      cover(pixels, secrets.map(e => ({ x: (e.frame!.x - held.shot!.x) * scale - 3, y: (e.frame!.y - held.shot!.y) * scale - 3, w: e.frame!.w * scale + 6, h: e.frame!.h * scale + 6 })))
+      bytes = encodePng(pixels).toString('base64')
+    }
+    return { data: bytes, mimeType: image.mimeType, width: data.screenshot_width, height: data.screenshot_height, ...(scale === 1 ? {} : { scale }) }
+  }
+
+  /** The smallest control at a point of the last picture, or the one with the keyboard. */
+  async under(windowId: string, point: { x: number; y: number } | 'focus'): Promise<Under | undefined> {
+    const held = this.window(windowId)
+    // picture() has just looked, and looking again would make the driver forget the picture before the click.
+    const controls = (held.elements ?? (await this.snapshot(windowId)).elements).filter(e => e.actionable)
+    let found: Element | undefined
+    if (point === 'focus') found = controls.find(e => e.states.includes('focused'))
+    else {
+      if (!held.shot) return undefined
+      const x = held.shot.x + point.x / held.shot.scale
+      const y = held.shot.y + point.y / held.shot.scale
+      const area = (e: Element): number => e.frame!.w * e.frame!.h
+      found = controls.filter(e => e.frame && x >= e.frame.x && y >= e.frame.y && x < e.frame.x + e.frame.w && y < e.frame.y + e.frame.h)
+        .sort((a, b) => area(a) - area(b))[0]
+    }
+    return found && { role: found.role, name: found.name }
   }
 
   async close(): Promise<void> {

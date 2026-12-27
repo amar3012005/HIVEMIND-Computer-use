@@ -6,7 +6,7 @@
  */
 import type { Readable, Writable } from 'node:stream'
 import { IcarusError } from '../core/errors.js'
-import type { Action, Element, Machine, MachineKind, Picture, Snapshot, WindowInfo } from '../core/types.js'
+import type { Action, Element, Machine, MachineKind, Picture, Snapshot, WindowInfo, Under } from '../core/types.js'
 import { onLines, send, type Method, type Response } from './protocol.js'
 
 export interface Connection {
@@ -36,7 +36,7 @@ export interface RemoteOptions {
 
 const TIMEOUTS: Record<Method, number> = {
   hello: 120_000, windows: 20_000, snapshot: 30_000, perform: 90_000, inspect: 15_000,
-  open: 90_000, closeWindow: 15_000, news: 10_000, picture: 30_000, notice: 15_000,
+  open: 90_000, closeWindow: 15_000, news: 10_000, picture: 30_000, under: 15_000, notice: 15_000,
 }
 
 interface Waiting { resolve(value: unknown): void; reject(error: IcarusError): void; method: Method }
@@ -125,6 +125,10 @@ export class RemoteMachine implements Machine {
 
   async picture(windowId: string): Promise<Picture> {
     return await this.call('picture', { window: this.inward(windowId) }) as Picture
+  }
+
+  async under(windowId: string, point: { x: number; y: number } | 'focus'): Promise<Under | undefined> {
+    return await this.call('under', { window: this.inward(windowId), point }) as Under | null ?? undefined
   }
 
   async close(): Promise<void> {

@@ -93,7 +93,7 @@ export function createServer(options: ServerOptions): McpServer {
 
   server.registerTool('observe', {
     title: 'Look at a window',
-    description: 'Read a window as text: its elements, each usable one named like [e7], and an observation id for act. since returns only what changed; find filters; part pages through a large window; picture adds a screenshot (for content that has no text).',
+    description: 'Read a window as text: its elements, each usable one named like [e7], and an observation id for act. since returns only what changed; find filters; part pages through a large window; a picture comes by itself where the text shows little, or with picture.',
     inputSchema: z.object({
       window: z.string().optional(),
       machine: z.string().optional(),

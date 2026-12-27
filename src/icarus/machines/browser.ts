@@ -14,9 +14,10 @@ import { basename, extname, join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { BrowserContext, ElementHandle, Page } from 'playwright-core'
 import { IcarusError } from '../core/errors.js'
+import { textless } from '../core/risk.js'
 import { indexOf } from '../core/match.js'
 import { ensureDir, homeFile } from '../core/paths.js'
-import type { Action, Element, Machine, Picture, Snapshot, WindowInfo } from '../core/types.js'
+import type { Action, Element, Machine, Picture, Snapshot, WindowInfo, Under } from '../core/types.js'
 
 const ACTION_TIMEOUT = 3000
 const NAVIGATION_TIMEOUT = 20_000
@@ -72,7 +73,7 @@ export function findBrowser(): string | null {
  * document has any field that holds a secret, which is one quick question
  * instead of one per field.
  */
-function probe(node: Node | null): FieldFacts | boolean {
+function probe(node: Node | null | 'mark' | 'unmark'): FieldFacts | boolean {
   const holdsSecret = (field: HTMLInputElement): boolean => {
     if (!(field.tagName === 'INPUT' || field.tagName === 'TEXTAREA' || field.isContentEditable)) return false
     if ((field.getAttribute('type') ?? '').toLowerCase() === 'password') return true
@@ -81,6 +82,18 @@ function probe(node: Node | null): FieldFacts | boolean {
     const label = [field.getAttribute('name'), field.id, field.getAttribute('aria-label'), field.getAttribute('placeholder'), field.getAttribute('title'),
       ...[...(field.labels ?? [])].map(l => l.textContent), ...named].join(' ')
     return /passw|passcode|one.?time|(^|[^a-z])otp([^a-z]|$)|verification.?code|cvv|cvc|card.?number|api.?key|secret|token/i.test(label)
+  }
+  // Tags the secret fields for the moment a picture is taken, so that all of them get covered.
+  if (node === 'mark' || node === 'unmark') {
+    const walk = (root: Document | ShadowRoot): void => {
+      for (const at of root.querySelectorAll<HTMLInputElement>('*')) {
+        if (node === 'unmark') at.removeAttribute('data-icarus-secret')
+        else if (holdsSecret(at)) at.setAttribute('data-icarus-secret', '')
+        if (at.shadowRoot) walk(at.shadowRoot)
+      }
+    }
+    walk(document)
+    return true
   }
   if (!node) {
     const within = (root: Document | ShadowRoot): boolean => {
@@ -201,6 +214,58 @@ const playwrightKey = (combination: string): string => {
 }
 
 /** The page's accessibility tree as the shared list of elements. */
+/** How much of the view is drawings and video, and how much is any graphic. Runs in the page. */
+function graphics(): { drawn: number; any: number } {
+  const view = Math.max(1, innerWidth * innerHeight)
+  const share = (selector: string): number => {
+    let area = 0
+    for (const el of document.querySelectorAll(selector)) {
+      const box = el.getBoundingClientRect()
+      area += Math.max(0, Math.min(box.right, innerWidth) - Math.max(box.left, 0)) * Math.max(0, Math.min(box.bottom, innerHeight) - Math.max(box.top, 0))
+    }
+    return area / view
+  }
+  return { drawn: share('canvas, video, embed, object'), any: share('canvas, video, embed, object, img, svg, iframe') }
+}
+
+/** The element at a point of the view, or the one with the keyboard. Runs in the page. */
+function at(point: { x: number; y: number } | null): globalThis.Element | null {
+  let root: Document | ShadowRoot = document
+  let found: globalThis.Element | null = null
+  for (;;) {
+    const next: globalThis.Element | null = point ? root.elementFromPoint(point.x, point.y) : root.activeElement
+    if (!next || next === found) return found
+    found = next
+    if (!found.shadowRoot) return found
+    root = found.shadowRoot
+  }
+}
+
+/** What the thing at that place is and says, without ever reading a value that was typed. Runs in the page. */
+function about(node: Node): Under | null {
+  const start = node as HTMLElement
+  const el = start.closest<HTMLElement>('button, a[href], input, select, textarea, summary, label, [role=button], [role=link], [role=menuitem], [onclick]') ?? start
+  if (['HTML', 'BODY', 'CANVAS', 'VIDEO'].includes(el.tagName)) return null
+  const input = el as HTMLInputElement
+  const type = (el.getAttribute('type') ?? '').toLowerCase()
+  const presses = el.tagName === 'BUTTON' || (el.tagName === 'INPUT' && /^(?:button|submit|reset|image)$/.test(type))
+  const writes = !presses && (el.tagName === 'TEXTAREA' || el.isContentEditable || (el.tagName === 'INPUT' && !/^(?:checkbox|radio|range|color|file)$/.test(type)))
+  const role = presses ? 'button' : el.tagName === 'A' ? 'link' : type === 'password' ? 'password' : writes ? 'textbox' : el.tagName === 'SELECT' ? 'combobox' : el.getAttribute('role') ?? 'generic'
+  const said = writes
+    ? [...(input.labels ?? [])].map(l => l.textContent).join(' ') || el.getAttribute('placeholder') || el.getAttribute('name')
+    : (el.innerText ?? '').trim().slice(0, 80) || (presses ? input.value : '')
+  const name = (el.getAttribute('aria-label') || said || el.getAttribute('title') || el.getAttribute('alt') || '').trim().slice(0, 120)
+  const form = input.form ?? el.closest('form')
+  let sends: Under['form']
+  if (form) {
+    const submits = el.tagName === 'BUTTON' ? type === '' || type === 'submit' : type === 'submit' || type === 'image'
+    const button = submits ? input : form.querySelector<HTMLInputElement>('button[type=submit], input[type=submit], button:not([type])')
+    const submit = submits ? name : (button?.innerText || button?.value || '').trim()
+    sends = { action: form.getAttribute('action') ?? '', hasPassword: !!form.querySelector('input[type=password]'), ...(submits || writes ? { submit } : {}) }
+  }
+  return { role, name, ...(el.tagName === 'A' ? { href: (el as HTMLAnchorElement).href } : {}), ...(sends ? { form: sends } : {}) }
+}
+
 function parse(tree: AriaNode[], raw?: Map<string, { role: string; name: string }>): Element[] {
   const elements: Element[] = []
 
@@ -451,7 +516,10 @@ export class BrowserMachine implements Machine {
     }
 
     const info = await this.info(state)
-    return { window: info, elements, notes: this.events.splice(0), identity: 'stable' }
+    const snapshot: Snapshot = { window: info, elements, notes: this.events.splice(0), identity: 'stable' }
+    const shown = await Promise.race([state.page.evaluate(graphics).catch(() => null), sleep(1000).then(() => null)])
+    if (shown) snapshot.visual = shown.drawn >= 0.3 || (textless(snapshot) && (shown.any >= 0.1 || !elements.some(e => e.name || e.value)))
+    return snapshot
   }
 
   async inspect(windowId: string, element: Element): Promise<void> {
@@ -701,9 +769,38 @@ export class BrowserMachine implements Machine {
 
   async picture(windowId: string): Promise<Picture> {
     const { page } = this.state(windowId)
-    const mask = page.frames().map(frame => frame.locator(SECRET_FIELDS))
-    const image = await page.screenshot({ type: 'png', scale: 'css', mask, timeout: 8000 })
-    return { data: image.toString('base64'), mimeType: 'image/png', width: image.readUInt32BE(16), height: image.readUInt32BE(20) }
+    const frames = page.frames()
+    const inAll = (what: 'mark' | 'unmark'): Promise<boolean> => Promise.race([
+      Promise.all(frames.map(frame => frame.evaluate(probe, what).then(Boolean, () => frame.isDetached()))).then(done => done.every(Boolean)),
+      sleep(2000, false, { ref: false }),
+    ])
+    try {
+      if (!await inAll('mark')) throw new IcarusError('no_picture', 'A part of this page did not say where its password fields are, so no picture of it is taken.')
+      const mask = frames.map(frame => frame.locator(`${SECRET_FIELDS}, [data-icarus-secret]`))
+      const image = await page.screenshot({ type: 'png', scale: 'css', mask, maskColor: '#000000', timeout: 8000 })
+      return { data: image.toString('base64'), mimeType: 'image/png', width: image.readUInt32BE(16), height: image.readUInt32BE(20) }
+    } finally {
+      await inAll('unmark').catch(() => {})
+    }
+  }
+
+  async under(windowId: string, point: { x: number; y: number } | 'focus'): Promise<Under | undefined> {
+    let frame = this.state(windowId).page.mainFrame()
+    let inside = point === 'focus' ? null : point
+    // Frames are followed to what they hold, whichever site it comes from.
+    for (let depth = 0; depth < 6; depth += 1) {
+      const element = (await frame.evaluateHandle(at, inside)).asElement()
+      if (!element) return undefined
+      const inner = await element.contentFrame()
+      if (!inner) return await element.evaluate(about) ?? undefined
+      if (point !== 'focus') {
+        const box = await element.boundingBox()
+        if (!box) break
+        inside = { x: point.x - box.x, y: point.y - box.y }
+      }
+      frame = inner
+    }
+    throw new IcarusError('unreadable', 'What is at that place could not be read.')
   }
 
   async close(): Promise<void> {

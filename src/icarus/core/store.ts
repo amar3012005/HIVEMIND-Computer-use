@@ -24,7 +24,7 @@ export interface ActionRow {
 }
 
 export interface ApprovalRow {
-  id: number; created: number; expires: number; owner: string; task: number | null; kind: 'step' | 'scope'
+  id: number; created: number; expires: number; owner: string; task: number | null; kind: 'step' | 'scope' | 'point'
   scope: string; summary: string; fingerprint: string; status: ApprovalStatus; answer: string; decided: number | null
 }
 
@@ -196,7 +196,7 @@ export class Store {
     this.run("UPDATE approvals SET status = 'expired' WHERE status IN ('pending', 'granted') AND expires < ?", Date.now())
   }
 
-  createApproval(row: { task: number | null; kind: 'step' | 'scope'; scope: string; summary: string; fingerprint: string; ttlMs: number }): number {
+  createApproval(row: { task: number | null; kind: 'step' | 'scope' | 'point'; scope: string; summary: string; fingerprint: string; ttlMs: number }): number {
     const now = Date.now()
     return Number(this.run(
       "INSERT INTO approvals (created, expires, owner, task, kind, scope, summary, fingerprint, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')",
@@ -232,7 +232,7 @@ export class Store {
   }
 
   voidOtherSteps(scope: string, keep: string): void {
-    this.run("UPDATE approvals SET status = 'void' WHERE owner = ? AND kind = 'step' AND scope = ? AND fingerprint != ? AND status IN ('pending', 'granted')", this.owner, scope, keep)
+    this.run("UPDATE approvals SET status = 'void' WHERE owner = ? AND kind IN ('step', 'point') AND scope = ? AND fingerprint != ? AND status IN ('pending', 'granted')", this.owner, scope, keep)
   }
 
   // Grants
@@ -264,6 +264,7 @@ export class Store {
     this.run("INSERT INTO control (k, v) VALUES ('stopped', ?) ON CONFLICT(k) DO NOTHING", String(Date.now()))
     this.run("UPDATE approvals SET status = 'denied', answer = 'stopped', decided = ? WHERE status IN ('pending', 'granted')", Date.now())
     this.run("UPDATE tasks SET state = 'stopped', ended = ? WHERE state = 'open'", Date.now())
+    this.run("DELETE FROM grants WHERE scope LIKE 'points:%'")
   }
 
   resume(): void {

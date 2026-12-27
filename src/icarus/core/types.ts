@@ -48,6 +48,8 @@ export interface Snapshot {
   notes: string[]
   /** "stable": handles identify the same element across reads. */
   identity: 'stable' | 'positional'
+  /** Whether the text alone does not show what is there; left out, the text is judged. */
+  visual?: boolean
 }
 
 export const ACTION_KINDS = ['click', 'type', 'press', 'set', 'select', 'check', 'uncheck', 'scroll', 'navigate', 'back', 'upload'] as const
@@ -82,7 +84,12 @@ export interface Picture {
   mimeType: string
   width: number
   height: number
+  /** Picture pixels per point of the screen, where that is not 1. */
+  scale?: number
 }
+
+/** What is under a point of a picture, or has the keyboard. Never its value. */
+export type Under = Pick<Element, 'role' | 'name' | 'href' | 'form'>
 
 export interface Machine {
   readonly id: string
@@ -103,5 +110,6 @@ export interface Machine {
   /** Windows or tabs that opened since last asked: what the step brought up is often not in this window. */
   news?(windowId: string): Promise<string[]>
   picture?(windowId: string): Promise<Picture>
+  under?(windowId: string, point: { x: number; y: number } | 'focus'): Promise<Under | undefined>
   close(): Promise<void>
 }

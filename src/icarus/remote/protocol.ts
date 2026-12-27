@@ -9,7 +9,7 @@ import type { Readable, Writable } from 'node:stream'
 export interface Request { id: number; method: Method; params: Record<string, unknown> }
 export interface Response { id: number; result?: unknown; error?: { code: string; message: string; fix?: string } }
 
-export type Method = 'hello' | 'windows' | 'snapshot' | 'perform' | 'inspect' | 'open' | 'closeWindow' | 'news' | 'picture' | 'notice'
+export type Method = 'hello' | 'windows' | 'snapshot' | 'perform' | 'inspect' | 'open' | 'closeWindow' | 'news' | 'picture' | 'under' | 'notice'
 
 /** Printed by the shell of the other computer as soon as the login worked. */
 export const MARKER = 'ICARUS-CONNECTED'

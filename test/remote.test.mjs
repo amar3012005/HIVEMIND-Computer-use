@@ -23,7 +23,11 @@ const farEnv = ['ICARUS_BROWSER_PATH', 'DISPLAY', 'DBUS_SESSION_BUS_ADDRESS', 'X
 // cuts an agent another test file started at the same time.
 const FAR_CLI = `${path.dirname(CLI)}/./cli.js`
 
+const drawing = `<title>Drawing</title><body style="margin:0"><canvas width="900" height="500" style="display:block" onclick="fetch('/drawn',{method:'POST'})"></canvas>
+<div style="position:absolute;left:0;top:0"><button style="width:120px;height:60px">Delete board</button></div></body>`
+
 let site
+let drawn = 0
 let hits = 0
 let home
 let log
@@ -43,7 +47,7 @@ exec sh -c "$last"
 }
 
 before(async () => {
-  site = await serve({ '/': page, '/hit': (request, response) => { hits += 1; response.end('ok') } })
+  site = await serve({ '/': page, '/hit': (request, response) => { hits += 1; response.end('ok') }, '/draw': drawing, '/drawn': (request, response) => { drawn += 1; response.end('ok') } })
   home = tempHome()
   log = path.join(home.dir, 'ssh.log')
   writeFileSync(path.join(home.dir, 'rules.json'), JSON.stringify({ allow: ['pi/site:127.0.0.1', 'pi/app:l3afpad'] }))
@@ -64,8 +68,8 @@ after(async () => {
   }
 })
 
-const start = async () => {
-  const server = startServer({ env: { ICARUS_HOME: home.dir, ICARUS_SSH_BIN: real ?? fakeSsh(home.dir) } })
+const start = async (more = {}) => {
+  const server = startServer({ ...more, env: { ICARUS_HOME: home.dir, ICARUS_SSH_BIN: real ?? fakeSsh(home.dir), ICARUS_APPROVAL_WAIT: '0' } })
   await server.start()
   return server
 }
@@ -88,6 +92,31 @@ test('a page on another computer is opened, read and filled in like one here', a
   const receipts = await server.call('receipts', {})
   assert.match(receipts.text, / pi /)
   if (!real) assert.match(readFileSync(log, 'utf8'), /-o BatchMode=yes .* -- me@pi\.example sh -lc /)
+})
+
+test('a picture of a drawing on another computer comes here, and a click on a point lands there after a yes', async t => {
+  const asked = []
+  // This person says no to anything that deletes and yes to the rest.
+  const server = await start({
+    capabilities: { elicitation: {} },
+    onElicit: params => {
+      asked.push(params.message)
+      const no = /delete/i.test(params.message)
+      return { action: 'accept', content: params.requestedSchema.properties.answer ? { answer: no ? 'no' : 'this click' } : { allow: false } }
+    },
+  })
+  t.after(() => server.close())
+  const opened = await server.call('machines', { action: 'open', machine: 'pi', url: `${site.base}/draw` })
+  assert.equal(opened.isError, false, opened.text)
+  assert.equal(opened.images.length, 1, opened.text)
+  const refused = await server.call('act', { observation: observationId(opened.text), actions: [{ do: 'click', x: 60, y: 30 }] })
+  assert.equal(refused.isError, true, refused.text)
+  assert.match(asked[0], /delete/i)
+  assert.equal(drawn, 0)
+  const done = await server.call('act', { observation: observationId(refused.text), actions: [{ do: 'click', x: 400, y: 300 }] })
+  assert.equal(done.isError, false, done.text)
+  for (let i = 0; i < 40 && !drawn; i += 1) await sleep(50)
+  assert.equal(drawn, 1)
 })
 
 const desktop = process.platform === 'linux' && process.env.DISPLAY && spawnSync('which', ['l3afpad']).status === 0
