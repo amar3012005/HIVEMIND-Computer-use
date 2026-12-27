@@ -342,6 +342,8 @@ export class BrowserMachine implements Machine {
   private downloads: Array<Promise<void>> = []
   private dialogAnswer: 'accept' | 'dismiss' = 'dismiss'
   private events: string[] = []
+  /** The element examined last, still held, for the step that follows. */
+  private ready: { element: Element; node: ElementHandle<Node> } | undefined
 
   describe(): string {
     return 'a browser of its own (separate profile, remembers its own sign-ins)'
@@ -515,9 +517,11 @@ export class BrowserMachine implements Machine {
       }
     }
 
-    const info = await this.info(state)
+    const [info, shown] = await Promise.all([
+      this.info(state),
+      Promise.race([state.page.evaluate(graphics).catch(() => null), sleep(1000, null, { ref: false })]),
+    ])
     const snapshot: Snapshot = { window: info, elements, notes: this.events.splice(0), identity: 'stable' }
-    const shown = await Promise.race([state.page.evaluate(graphics).catch(() => null), sleep(1000).then(() => null)])
     if (shown) snapshot.visual = shown.drawn >= 0.3 || (textless(snapshot) && (shown.any >= 0.1 || !elements.some(e => e.name || e.value)))
     return snapshot
   }
@@ -525,7 +529,12 @@ export class BrowserMachine implements Machine {
   async inspect(windowId: string, element: Element): Promise<void> {
     const state = this.state(windowId)
     if (!element.handle || element.form) return
-    const found = await this.facts(state, element)
+    // The element is taken hold of here and kept for the step itself, so that it is looked up once.
+    await this.ready?.node.dispose().catch(() => {})
+    this.ready = undefined
+    const node = await state.page.locator(`aria-ref=${element.handle}`).elementHandle({ timeout: 800 }).catch(() => null) as ElementHandle<Node> | null
+    if (node) this.ready = { element, node }
+    const found = node ? await node.evaluate(probe).then(f => f as unknown as FieldFacts | null, () => null) : null
     if (!found) throw new IcarusError('changed', `The ${element.role} ${JSON.stringify(element.name.slice(0, 60))} could not be examined. Nothing was done.`, 'Look at the window again.')
     // A field that has turned secret since it was looked at is judged as one.
     if (found.secret) { element.secret = true; element.role = 'password'; element.value = element.value ? '•' : '' }
@@ -538,6 +547,11 @@ export class BrowserMachine implements Machine {
   }
 
   private async hold(state: PageState, element: Element): Promise<ElementHandle<Node>> {
+    const ready = this.ready
+    if (ready?.element === element) {
+      this.ready = undefined
+      return ready.node
+    }
     const handle = await state.page.locator(`aria-ref=${element.handle}`).elementHandle({ timeout: 800 }).catch(() => null)
     if (!handle) throw new IcarusError('gone', `The ${element.role} ${JSON.stringify(element.name.slice(0, 60))} is no longer there.`, 'Look at the window again.')
     return handle as ElementHandle<Node>
@@ -551,7 +565,10 @@ export class BrowserMachine implements Machine {
     const handle = await this.hold(state, element)
     try {
       // An element that can be told apart by its name alone does not depend on what stands around it.
-      await handle.evaluate(guard, { pointer, surroundings: !unique })
+      // Nothing has been sent yet, so a page that went away here means the step did not happen.
+      await handle.evaluate(guard, { pointer, surroundings: !unique }).catch(() => {
+        throw new IcarusError('changed', `The ${element.role} ${JSON.stringify(element.name.slice(0, 60))} changed just now. Nothing was done.`, 'Look at the window again.')
+      })
       const elements = parse(await this.tree(state))
       // Secrets are not read again: their place holds what the first look showed.
       const shown = new Map(snapshot.elements.filter(e => e.secret).map(e => [e.handle, e]))
@@ -602,7 +619,7 @@ export class BrowserMachine implements Machine {
     try {
       await this.run(state, action, target, snapshot)
       // Give a download or a new tab the moment it needs to begin.
-      await sleep(30)
+      await sleep(10)
       if (this.downloads.length) {
         await Promise.race([Promise.allSettled(this.downloads.splice(0)), sleep(15_000)])
       }
