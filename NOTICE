@@ -1,0 +1,32 @@
+ICARUS computer-use
+Copyright 2026 SINGULANCE
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The names SINGULANCE, HIVEMIND and ICARUS and the mark in assets/mark.svg are
+not licensed for reuse; the licence covers the software.
+
+Ideas from NOCA
+---------------
+Parts of the design follow ideas published by NOCA
+(https://github.com/NVIDIA/NOCA at 0807956d52a0, and arXiv 2612.29645),
+Apache License 2.0, Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES.
+The ideas were rebuilt here; no NOCA source code is included. NVIDIA does not
+endorse this project.
+
+Software this project builds on
+-------------------------------
+Installed beside it, not copied into it:
+  Cua Driver (MIT; its platform builds are MIT AND MPL-2.0)
+  Playwright (Apache-2.0)
+  Model Context Protocol TypeScript SDK (Apache-2.0)
+  E2B desktop SDK (MIT)
+  Zod (MIT)
+Every package and its licence is listed in THIRD_PARTY.md.
+
+Fonts included in assets/fonts, under the SIL Open Font License 1.1
+-------------------------------------------------------------------
+  Inter, Copyright 2020 The Inter Project Authors
+  JetBrains Mono, Copyright 2020 The JetBrains Mono Project Authors
+  Space Grotesk, Copyright 2020 The Space Grotesk Project Authors
+The full licence texts are beside the font files.

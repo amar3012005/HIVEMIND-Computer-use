@@ -1,61 +1,131 @@
-# HIVEMIND Computer Use
+# ICARUS computer-use
 
-Standalone, agent-neutral computer-use service for bounded E2B Linux desktop jobs. A client submits an objective, allowed domains, and a browser plan. The service leases an E2B desktop, runs a DOM-first worker inside it, and returns a durable run ID, status events, result, and evidence. AgentScope is an optional client; the pool runs without it.
+Safe, fast hands for any AI agent: one command lets it see and use a Mac, a Linux desktop, a browser, another computer over SSH or a cloud desktop, with a person in charge.
 
-This repository is a local evaluation package. It is not a production deployment or a general natural-language planner. Current browser jobs require a caller-supplied `browser_plan` with a start URL and visible-text completion selector. Read and navigation run automatically; sensitive actions require human authority.
+The agent reads a window as text, acts on the exact elements it saw, and proves the result on the screen. Sending, deleting, paying, publishing and signing in wait for you.
 
-## Start here
+Open source under [Apache-2.0](LICENSE), from SINGULANCE. No telemetry.
 
-- [Setup](docs/SETUP.md): prerequisites, E2B template, host and Docker launch, canary, cleanup.
-- [API](docs/API.md): authenticated requests, sub-goal schema, status/SSE, cancellation and human handoff.
-- [Development](docs/DEVELOPMENT.md): components, tests, evidence, current limits.
-- [Agent instructions](AGENTS.md): safe scope for another coding agent.
+## Install
 
-## Local quick start
-
-Requires Node 22, an E2B API key, and the E2B template named `hm-computer-operator-canary-v5`. Build the template once with `npm run build:dom-template` if your E2B account does not have it.
+You need [Node.js](https://nodejs.org) 22.13 or newer, and macOS or Linux.
 
 ```sh
+npx -y icarus-computer-use install
+npx -y icarus-computer-use doctor
+```
+
+`install` adds the server to the agents it finds: Claude Code, Codex, Cursor and Gemini CLI. Restart the agent afterwards. `doctor` says what works on this computer and how to fix what does not. `uninstall` takes it out again.
+
+Claude Code can also take it as a plugin, which adds a skill that teaches the loop:
+
+```sh
+claude plugin marketplace add amar3012005/HIVEMIND-Computer-use
+claude plugin install icarus-computer-use@icarus
+```
+
+Any other MCP client: run `npx -y icarus-computer-use` as a stdio server.
+
+From a copy of this repository:
+
+```sh
+git clone https://github.com/amar3012005/HIVEMIND-Computer-use.git
+cd HIVEMIND-Computer-use
 npm ci
-npm test
-
-# Supply E2B_API_KEY from your local secret manager. Never commit or print it.
-export HIVEMIND_COMPUTER_POOL_CONTROL_TOKEN="$(openssl rand -hex 32)"
-export HIVEMIND_COMPUTER_POOL_PORT=8789
-npm run pool-server
+node dist/cli.js install
 ```
 
-In another terminal, provide the **same** local control token:
+With a copy, write `node dist/cli.js` wherever this page says `npx -y icarus-computer-use`.
 
-```sh
-export HIVEMIND_COMPUTER_POOL_CONTROL_TOKEN='same-local-token'
-export HIVEMIND_COMPUTER_POOL_URL=http://127.0.0.1:8789
-export HIVEMIND_COMPUTER_POOL_ORGANIZATION_ID=local-canary
-npm run pool-client-canary
-```
+## Your first task
 
-The client canary creates a real, short-lived E2B desktop; visits IANA's public reserved-domains page; reads its visible heading; verifies it through a separate HTTPS request; prints status events and a durable evidence receipt; then releases the desktop. See [setup](docs/SETUP.md) for port conflicts, Docker, and template build details.
+Ask your agent:
 
-## Contract
+> Using ICARUS computer-use, open https://example.com in its browser and tell me the heading.
 
-| Endpoint | Result |
+The first use of any app or site asks you, looking included. Your agent asks, or the ICARUS console opens in your browser. Allow `example.com` and the agent answers "Example Domain". If no window can open (a server, an SSH login), run `npx -y icarus-computer-use console` there and open the address it prints.
+
+## What it can use
+
+| Machine | What it is | Needs |
+| --- | --- | --- |
+| `browser` | A separate browser with its own sign-ins, not your everyday profile | Chrome, Edge, Chromium or Brave |
+| `local` on macOS | The apps on your Mac | Accessibility permission; Screen & System Audio Recording for pictures; an unlocked screen |
+| `local` on Linux | The apps on your desktop | An X11 session and `at-spi2-core`. Wayland is best effort |
+| a name you add | Another computer: `add pi pi@raspberry.local` | SSH key login, Node.js 22.13 or newer there |
+| `cloud` | A disposable E2B desktop | `E2B_API_KEY`; E2B charges for it |
+
+Windows is not supported.
+
+## The six tools
+
+| Tool | What it does |
 | --- | --- |
-| `POST /v1/computer-runs` | Accept bounded job; return `computer_run_id` immediately. |
-| `GET /v1/computer-runs/{id}` | Current status, result, evidence. |
-| `GET /v1/computer-runs/{id}/events` | Ordered SSE status events; replay with `Last-Event-ID` or `?after=`. |
-| `POST /v1/computer-runs/{id}/cancel` | Cancel and release lease. |
-| `POST /v1/computer-runs/{id}/human-takeover` | Move run to human ownership. |
-| `GET /v1/computer-runs/{id}/human-session` | Authorized live desktop URL when stream is available. |
-| `POST /v1/computer-runs/{id}/resume` | Change a human/paused run back to agent state. |
+| `machines` | Lists machines and windows; opens an address, app or file; closes a window |
+| `observe` | Reads a window as text, with a name for each usable element; only the changes on request; a picture where text shows little |
+| `act` | Runs 1 to 20 steps on those elements and stops at the first surprise |
+| `task` | States a goal and what proves it done, and checks it on the real screen |
+| `wait_for` | Waits for text or a window |
+| `receipts` | The record of steps |
 
-Every run has a caller-chosen `client_id`, optional `client_run_id`, and organization-scoped idempotency key. A bearer token protects the local API. The desktop URL and credentials never appear in ordinary status receipts. Full examples: [API](docs/API.md).
+The descriptions cost a model about 1,500 tokens. For a model without MCP, `tools --format openai`, `anthropic` or `gemini` prints them in that shape; your own loop passes each call to the MCP server.
 
-## Verified scope
+## You stay in charge
 
-Local tests cover capacity queueing, idempotent submissions, organization checks, status replay, cancel, authority policy, DOM selection, and desktop lifecycle. A real E2B BCCI canary completed through this independent API: run `3a9a61b0-41cf-4edf-a169-dd9731731d78` visited BCCI's Virat Kohli article and independently verified a browser-visible Test-career fact. See [recorded evidence](evidence/2026-09-25-local-iana-pool-canary.md).
+- **Approvals.** A step that sends, publishes, deletes, pays, signs in, types a password or presses something unlabelled waits for your yes. A yes covers that one step once. No answer means no.
+- **Rules.** `allow site:example.com`, `deny app:terminal`, `rules`. A site rule covers its subdomains. A rules file that cannot be read refuses everything.
+- **Stop.** `stop` ends all work at once; `resume` allows it again. The console has the same button.
+- **Record.** `receipts` shows each step, whether it happened and who approved it. It is kept 14 days on your computer, readable by you only.
+- **Honest results.** A step that may or may not have happened is reported as "unknown" and is never repeated by itself.
 
-Fresh standalone canary: [2026-09-26 IANA record](evidence/2026-09-26-standalone-iana-canary.md). The local JSON store supports one controller process. Shared-token authentication, in-process E2B handles, and manual browser plans must be replaced or strengthened before multi-node production use. Jev is optional and called only when deterministic DOM selection is ambiguous. Neither the IANA nor BCCI canary needed a Jev call.
+## What it does not protect you from
 
-## Source
+The safeguards hold for what goes through these tools. **An agent that also has a terminal on the same computer can go round them**, for example by editing the rules or driving the screen with a script. Give such an agent only what you would trust it with, or point it at another machine or a cloud desktop.
 
-Extracted from tracked files under `experiments/e2b-desktop-canary` in `amar3012005/HIVEMIND`, source commit `d88be1d146ad0e1436f906d0d7426205cd7d4eb3`. Snapshot extraction excluded ignored keys, local state, screenshots, and `receipts/`. This repository starts a separate Git history so computer-use development can proceed independently.
+In a desktop app whose content keeps changing by itself, an element can move in the instant between the last check and the click. ICARUS waits for look-alike elements to hold still and refuses when it cannot be sure, which lowers this risk and does not remove it. The browser checks inside the page at the moment of the click.
+
+The whole list is in [SECURITY.md](SECURITY.md).
+
+## Speed
+
+Measured on an Apple M5 Max (18 cores) with Google Chrome, two runs, on 27 December 2026 ([results](evidence/bench/)):
+
+| | |
+| --- | --- |
+| Server ready after start | 116 to 117 ms median |
+| Look at a page with 100 controls | 5 ms median |
+| One click and seeing the result | 79 ms median, 81 ms at the 95th percentile |
+| Second look after one change | 93% smaller than the first |
+| Wrong clicks on a page that keeps changing | 0 of 100 in each run (the rest refused) |
+| 20 small web tasks done by Claude Code (Sonnet) | 20 finished and proven, 8 to 15 seconds each |
+
+These are pages served on the same computer; real sites add their own loading time. Measure yours with `npx -y icarus-computer-use bench`; `bench --tasks` uses your Claude plan.
+
+## Settings
+
+| Variable | What it sets | Default |
+| --- | --- | --- |
+| `ICARUS_HOME` | Where rules, the record and the browser profile live | `~/.icarus-computer-use` |
+| `ICARUS_ALLOW` | Apps and sites allowed for this run, comma separated | none |
+| `ICARUS_ASK` | `0`: refuse anything not allowed instead of asking | ask |
+| `ICARUS_APPROVAL_WAIT` | Seconds a step waits for your answer | 45 |
+| `ICARUS_APPROVAL_TTL` | Seconds an approval request stays open | 600 |
+| `ICARUS_BROWSER_PATH` | The browser to use | found by itself |
+| `ICARUS_HEADLESS` | `1`: no browser window | window |
+| `ICARUS_CONSOLE_OPEN` | `0`: never open the console by itself | opens |
+| `ICARUS_REMOTE_COMMAND` | How the other computer starts ICARUS | through `npx` |
+| `ICARUS_SSH_BIN` | The `ssh` program | `ssh` |
+| `ICARUS_CLOUD_MINUTES` | Life of a cloud desktop, 5 to 60 | 30 |
+| `ICARUS_E2B_TEMPLATE` | E2B template for the cloud desktop | E2B's desktop |
+
+`npx -y icarus-computer-use --help` lists every command.
+
+## The E2B pool service
+
+This repository also holds the earlier service that runs browser jobs on leased E2B desktops over HTTP. It is separate from the command above: see [docs/POOL.md](docs/POOL.md).
+
+## Helping
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to build, test and propose a change. Report security problems as [SECURITY.md](SECURITY.md) says, not in an issue.
+
+Parts of the design follow ideas from [NVIDIA's NOCA](https://github.com/NVIDIA/NOCA); see [NOTICE](NOTICE). Used packages: [THIRD_PARTY.md](THIRD_PARTY.md).

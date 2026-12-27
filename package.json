@@ -23,10 +23,25 @@
     "local-public-readonly-canary": "node src/run-local-public-readonly-canary.mjs",
     "whole-desktop-ocr-canary": "node src/run-whole-desktop-ocr-canary.mjs",
     "resume": "node src/resume-lease.mjs",
-    "open-stream": "node src/open-stream-proxy.mjs"
+    "open-stream": "node src/open-stream-proxy.mjs",
+    "third-party": "node scripts/third-party.mjs"
   },
   "description": "Safe, fast hands for any AI agent: one command to see and control a Mac, a Linux desktop, a browser or a cloud desktop.",
   "license": "Apache-2.0",
+  "author": "SINGULANCE",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/amar3012005/HIVEMIND-Computer-use.git"
+  },
+  "homepage": "https://github.com/amar3012005/HIVEMIND-Computer-use#readme",
+  "bugs": "https://github.com/amar3012005/HIVEMIND-Computer-use/issues",
+  "keywords": [
+    "computer-use",
+    "desktop",
+    "browser",
+    "mcp",
+    "agent"
+  ],
   "bin": {
     "icarus-computer-use": "dist/cli.js"
   },
@@ -36,7 +51,9 @@
     "src",
     "docs",
     "LICENSE",
-    "NOTICE"
+    "NOTICE",
+    "THIRD_PARTY.md",
+    "SECURITY.md"
   ],
   "dependencies": {
     "@e2b/desktop": "2.5.1",
