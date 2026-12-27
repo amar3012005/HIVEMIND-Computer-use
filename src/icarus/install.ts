@@ -87,7 +87,8 @@ function remember(file: string, what: Made | null): void {
   const all = made()
   if (what) all[file] = { ...what, ...all[file] }
   else delete all[file]
-  write(notes(), `${JSON.stringify(all, null, 2)}\n`)
+  if (Object.keys(all).length) write(notes(), `${JSON.stringify(all, null, 2)}\n`)
+  else rmSync(notes(), { force: true })
 }
 
 // JSON, edited in place

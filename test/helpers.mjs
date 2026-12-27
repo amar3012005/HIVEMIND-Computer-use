@@ -8,6 +8,10 @@ import { fileURLToPath } from 'node:url'
 
 export const CLI = fileURLToPath(new URL('../dist/cli.js', import.meta.url))
 
+// The tests choose every setting that changes what is allowed or asked. One
+// left in the terminal they are started from must not change what they see.
+for (const name of ['HOME', 'ALLOW', 'ASK', 'APPROVAL_TTL', 'APPROVAL_WAIT', 'CONSOLE_OPEN', 'CLOUD_MINUTES', 'REMOTE_COMMAND', 'SSH_BIN']) delete process.env[`ICARUS_${name}`]
+
 export function tempHome() {
   const dir = mkdtempSync(path.join(tmpdir(), 'icarus-test-'))
   return { dir, remove: () => rmSync(dir, { recursive: true, force: true }) }

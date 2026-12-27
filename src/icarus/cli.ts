@@ -144,12 +144,13 @@ export async function main(argv: string[]): Promise<number> {
     case 'add': {
       const { addComputer } = await import('./core/computers.js')
       addComputer({ name: name ?? '', ssh: host ?? '', ...(values.command ? { command: values.command } : {}) })
-      console.log(`Added ${name}. Agents started from now on see it as a machine.`)
       const { sshMachine } = await import('./remote/ssh.js')
       const { readComputers } = await import('./core/computers.js')
       const machine = sshMachine(readComputers().find(c => c.name === name)!)
       const problem = await machine.problem()
-      console.log(problem ?? `It answers: ${name} is ready.`)
+      console.log(problem
+        ? `${problem}\nAdded ${name} all the same, so that a computer which is only asleep or away is kept. If the address was wrong, run: icarus-computer-use remove ${name}`
+        : `Added ${name}. It answers, and agents started from now on see it as a machine.`)
       await machine.close()
       return problem ? 1 : 0
     }

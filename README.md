@@ -99,9 +99,9 @@ Measured on an Apple M5 Max (18 cores) with Google Chrome, two runs, on 27 Decem
 | One click and seeing the result | 79 ms median, 81 ms at the 95th percentile |
 | Second look after one change | 93% smaller than the first |
 | Wrong clicks on a page that keeps changing | 0 of 100 in each run (the rest refused) |
-| 20 small web tasks done by Claude Code (Sonnet) | 20 finished and proven, 8 to 15 seconds each |
+| 20 small web tasks done by Claude Code (Sonnet), three runs | 19 or 20 finished and proven; 8 to 15 seconds each in the recorded run |
 
-These are pages served on the same computer; real sites add their own loading time. Measure yours with `npx -y icarus-computer-use bench`; `bench --tasks` uses your Claude plan.
+In the two runs that missed one, a step waited for a person's approval with nobody there to give it, and nothing was pressed. These are pages served on the same computer; real sites add their own loading time. Measure yours with `npx -y icarus-computer-use bench`; `bench --tasks` uses your Claude plan.
 
 ## Settings
 

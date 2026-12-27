@@ -80,6 +80,7 @@ test('files that were not there are gone again after uninstall', () => {
   assert.ok(existsSync(pc.file('.codex/config.toml')) && existsSync(pc.file('.claude.json')))
   assert.equal(pc.run('uninstall').status, 0)
   assert.deepEqual(snapshot(pc.at), {})
+  assert.equal(existsSync(path.join(pc.icarus, 'installed.json')), false, 'nothing left to remember')
 })
 
 test('only the agents named, or found, are touched', () => {

@@ -17,4 +17,5 @@ First release of ICARUS computer-use.
 - Wayland is best effort.
 - Desktop apps on a Mac need an unlocked screen.
 - E2B cloud desktops were tested with stand-ins only, not on E2B itself.
+- With nobody there to approve, a task can stop at a step the agent itself marks as needing a person. This happened to one of 20 small test tasks in two of three runs.
 - See [SECURITY.md](SECURITY.md) for what the safeguards do not cover.
