@@ -6,3 +6,4 @@ evidence/*
 !.env.example
 pool-state/
 receipts/
+dist/

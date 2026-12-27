@@ -1,0 +1,10 @@
+/** One line, at most `max` characters: screen text never breaks the layout around it. */
+export function clip(text: string, max: number): string {
+  const flat = text.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim()
+  if (flat.length <= max) return flat
+  return `${[...flat].slice(0, max - 1).join('')}…`
+}
+
+export function quote(text: string, max: number): string {
+  return JSON.stringify(clip(text, max))
+}
