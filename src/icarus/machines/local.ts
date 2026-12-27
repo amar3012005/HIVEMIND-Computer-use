@@ -11,6 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { IcarusError } from '../core/errors.js'
 import { describe, findAgain, indexOf } from '../core/match.js'
 import { cover, decodePng, encodePng } from '../core/pictures.js'
+import { textless } from '../core/risk.js'
 import { isSecretField } from '../core/secrets.js'
 import type { Action, Element, Machine, Picture, Snapshot, Under, WindowInfo } from '../core/types.js'
 import { toElements, type RawNode } from './tree.js'
@@ -43,6 +44,7 @@ interface Answer {
  * browser can. So where several controls look alike, a window that has been
  * changing is only pressed once those look-alikes have held still this long.
  */
+const SCROLL_MS = 250
 const HOLD_STILL_MS = 800
 const RECENTLY_MS = 10_000
 const PRESSES = new Set<Action['do']>(['click', 'check', 'uncheck', 'type', 'set', 'select', 'press'])
@@ -64,6 +66,16 @@ function neighbourhood(snapshot: Snapshot, at: number): string {
   while (root >= 0 && !alike.every(i => inside(root, i))) root = snapshot.elements[root]!.parent
   if (root < 0) return index.signature()
   return snapshot.elements.map((e, i) => (inside(root, i) ? `${e.role}\u0001${e.name}\u0001${e.value ?? ''}` : '')).filter(Boolean).join('\u0002')
+}
+
+const WALK_MS = 4000
+const TREE = { tree_format: 'elements', include_screenshot: false, max_elements: 5000, timeout_ms: WALK_MS }
+/** macOS calls a list incomplete even when every element it counted came back, so the counts and the time decide. */
+function cutShort(data: any): boolean {
+  if (data.truncated) return true
+  if (data.elements_complete !== false) return false
+  const whole = data.returned_element_count >= data.total_element_count && (data.timings_ms?.ax_walk ?? 0) < WALK_MS
+  return !whole
 }
 
 /** The driver says so when it turned a request down before sending anything. */
@@ -94,6 +106,7 @@ export function parseKey(combination: string, platform: NodeJS.Platform = proces
 export class LocalMachine implements Machine {
   readonly id = 'local'
   readonly kind = 'local' as const
+  private readonly platform: NodeJS.Platform = process.platform
   private driver: Promise<Driver> | undefined
   private readonly held = new Map<string, Held>()
   private readonly ids = new Map<string, string>()
@@ -256,7 +269,7 @@ export class LocalMachine implements Machine {
     await this.ready()
     await this.unlocked()
     const held = this.window(windowId)
-    const { data } = await this.state(held, { tree_format: 'elements', include_screenshot: false, max_elements: 5000, timeout_ms: 4000 })
+    const { data } = await this.state(held, TREE)
     const elements = toElements((data.elements ?? []) as RawNode[], (data.observations ?? []) as RawNode[])
     held.elements = elements
     const title = typeof data.window_title === 'string' && data.window_title ? data.window_title : held.title
@@ -269,7 +282,7 @@ export class LocalMachine implements Machine {
       notes,
       identity: 'positional',
       // A read that returned nothing was not cut off for size.
-      ...(elements.length && (data.truncated || data.elements_complete === false) ? { truncated: true } : {}),
+      ...(elements.length && cutShort(data) ? { truncated: true } : {}),
     }
     const signature = indexOf(snapshot).signature()
     const before = this.last.get(windowId)
@@ -347,10 +360,12 @@ export class LocalMachine implements Machine {
     const held = this.window(windowId)
     const target = seen && PRESSES.has(action.do) ? await this.settled(windowId, seen, snapshot) : seen
     const token = target?.handle || undefined
-    if (target && !token) throw new IcarusError('unsupported', `That ${target.role} cannot be acted on.`)
+    // A wheel needs only a place, so a row of plain text can say which list to scroll.
+    const placed = action.do === 'scroll' && this.platform === 'darwin' && Boolean(target?.frame)
+    if (target && !token && !placed) throw new IcarusError('unsupported', `That ${target.role} cannot be acted on.`)
     const doubt = seen && PRESSES.has(action.do) ? this.doubt(windowId, seen, snapshot) : []
     try {
-      const notes = await this.carryOut(held, action, target, token)
+      const notes = await this.carryOut(held, action, target, token, snapshot)
       // The reads made while finding the control again can be the first to show the window changing.
       return [...notes, ...(doubt.length ? doubt : target && this.changingByItself(windowId) ? ['This window is changing on its own, so check that the step had its effect.'] : [])]
     } finally {
@@ -359,7 +374,67 @@ export class LocalMachine implements Machine {
     }
   }
 
-  private async carryOut(held: Held, action: Action, target: Element | undefined, token: string | undefined): Promise<string[]> {
+  /**
+   * On macOS the driver scrolls with key strokes, which a native list ignores unless it has the keyboard.
+   * A wheel turned over the list moves it and selects nothing, so that goes first, and keys only if nothing moved.
+   */
+  private async scroll(held: Held, action: Action, target: Element | undefined, token: string | undefined, snapshot: Snapshot): Promise<string[]> {
+    const args = { direction: action.direction ?? 'down', amount: action.amount ?? 3 }
+    const keys = async (handle: string | undefined): Promise<void> => {
+      await this.foregroundIfNeeded(held, 'scroll', { ...args, ...(handle ? { element_token: handle } : {}) })
+    }
+    if (this.platform !== 'darwin') {
+      await keys(token)
+      return []
+    }
+    const read = async (): Promise<Snapshot> => {
+      const { data } = await this.state(held, TREE)
+      return { ...snapshot, elements: toElements((data.elements ?? []) as RawNode[], (data.observations ?? []) as RawNode[]) }
+    }
+    const before = await read()
+    const at = target ? snapshot.elements.indexOf(target) : -1
+    const match = at >= 0 ? findAgain(snapshot, at, before) : undefined
+    const now = match?.ok ? before.elements[match.index] : undefined
+    const point = await this.pointIn(held, now?.frame ?? target?.frame)
+    if (!point) {
+      await keys(token && (now?.handle || token))
+      return []
+    }
+    await this.send(held, 'scroll', { ...args, ...point })
+    // A window with nothing to read in it cannot show whether it moved, and must not be scrolled twice.
+    if (textless(before)) return ['Check with a picture that it scrolled: this window has too little text to tell.']
+    const still = indexOf(before).signature()
+    await sleep(SCROLL_MS)
+    let after = await read()
+    if (indexOf(after).signature() !== still) return []
+    const again = match?.ok ? findAgain(before, match.index, after) : undefined
+    await keys(again?.ok ? after.elements[again.index]!.handle || undefined : undefined)
+    await sleep(SCROLL_MS)
+    after = await read()
+    return indexOf(after).signature() !== still ? [] : ['Nothing moved: it may already be at the end, or what scrolls is elsewhere in the window. Scroll with the ref of something inside the list.']
+  }
+
+  /** The middle of a control, or of the window, as a point of a fresh picture; nothing when no picture can be had. */
+  private async pointIn(held: Held, frame: Element['frame']): Promise<{ x: number; y: number } | undefined> {
+    let data: Record<string, any>
+    try {
+      ({ data } = await this.state(held, { include_screenshot: true, include_accessibility_tree: false }))
+    } catch (error) {
+      if (error instanceof IcarusError && error.code === 'gone') throw error
+      return undefined
+    }
+    const bounds = data.window_bounds ?? held.bounds
+    if (!bounds?.width || !bounds?.height || !data.screenshot_width) return undefined
+    const scale = data.screenshot_width / bounds.width
+    const middle = (from: number, size: number, start: number, span: number): number =>
+      Math.round((Math.min(Math.max(from + size / 2, start + 1), start + span - 1) - start) * scale)
+    return {
+      x: middle(frame?.x ?? bounds.x, frame?.w ?? bounds.width, bounds.x, bounds.width),
+      y: middle(frame?.y ?? bounds.y, frame?.h ?? bounds.height, bounds.y, bounds.height),
+    }
+  }
+
+  private async carryOut(held: Held, action: Action, target: Element | undefined, token: string | undefined, before: Snapshot): Promise<string[]> {
     switch (action.do) {
       case 'click':
       case 'check':
@@ -397,8 +472,7 @@ export class LocalMachine implements Machine {
         await this.key(held, action.key!, token)
         return []
       case 'scroll':
-        await this.foregroundIfNeeded(held, 'scroll', { direction: action.direction ?? 'down', amount: action.amount ?? 3, ...(token ? { element_token: token } : {}) })
-        return []
+        return this.scroll(held, action, target, token, before)
       default:
         throw new IcarusError('unsupported', `"${action.do}" is for web pages in the browser machine. In a desktop app use its own buttons, menus and file dialogs.`)
     }

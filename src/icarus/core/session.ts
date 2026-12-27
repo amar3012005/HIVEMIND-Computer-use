@@ -162,7 +162,12 @@ export class Session {
     const known = machineId ? this.machine(machineId) : this.owners.get(windowId)
     const list = known ? (await this.windowsOf(known)).map(window => ({ machine: known, window })) : await this.allWindows()
     const found = list.find(entry => entry.window.id === windowId)
-    if (!found) throw new IcarusError('gone', `Window ${quote(windowId, 20)} is gone.`, 'List the windows again with machines.')
+    if (!found) {
+      // A computer that may not be read lists no windows, which is not the same as the window being closed.
+      const problems = known ? [] : (await Promise.all([...this.machinesById.values()].map(machine => machine.problem()))).filter(Boolean)
+      if (problems.length) throw new IcarusError('gone', `Window ${quote(windowId, 20)} was not found, and not every computer can be read. ${problems.join(' ')}`)
+      throw new IcarusError('gone', `Window ${quote(windowId, 20)} is gone.`, 'List the windows again with machines.')
+    }
     return found
   }
 

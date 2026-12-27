@@ -110,9 +110,12 @@ export function textless(snapshot: Snapshot): boolean {
   const inside: boolean[] = []
   snapshot.elements.forEach((element, at) => { inside[at] = element.role === 'document' || (element.parent >= 0 && inside[element.parent] === true) })
   const paged = inside.includes(true)
+  // An app's menus say what it can do, not what its window shows. A menu bar drawn by a page is part of the page.
+  const menus: boolean[] = []
+  snapshot.elements.forEach((element, at) => { menus[at] = (element.role === 'menubar' && !inside[at]) || (element.parent >= 0 && menus[element.parent] === true) })
   let text = 0
   for (const [at, element] of snapshot.elements.entries()) {
-    if (paged && !inside[at]) continue
+    if (menus[at] || (paged && !inside[at])) continue
     if (element.role === 'window' || element.role === 'application' || element.role === 'document') continue
     const name = element.name.trim()
     if (CHROME.test(name)) continue

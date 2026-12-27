@@ -248,3 +248,13 @@ it('judges a window by its page, not by the address bar and notices around it', 
   assert.equal(textless({ window: {}, elements: [...around, element('canvas', '', 2)], notes: [] }), true)
   assert.equal(textless({ window: {}, elements: [...around, element('button', 'Save', 2, true)], notes: [] }), false)
 })
+
+it('judges a window by what it shows, not by the menus of its app', () => {
+  const element = (role, name, parent, actionable = false) => ({ handle: '', role, name, parent, actionable, states: [] })
+  const drawing = [element('window', 'Drawing', -1), element('button', 'close window', 0, true), element('menubar', '', -1), element('menuitem', 'Apple', 2, true), element('menuitem', 'File', 2, true)]
+  assert.equal(textless({ window: {}, elements: drawing, notes: [] }), true)
+  assert.equal(textless({ window: {}, elements: [...drawing, element('button', 'Save', 0, true)], notes: [] }), false)
+  // A menu bar that a page draws is part of what the page shows.
+  const page = [element('window', 'Editor', -1), element('document', 'Editor', 0), element('menubar', '', 1), element('menuitem', 'Format', 2, true)]
+  assert.equal(textless({ window: {}, elements: page, notes: [] }), false)
+})
