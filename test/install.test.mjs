@@ -166,13 +166,13 @@ test('the tools are written the way each service takes them', () => {
   assert.match(pc.run('tools', '--format', 'xml').stderr, /Unknown format/)
 })
 
-test('the plugin in the repository names this very version', () => {
+test('the plugin in the repository is this very version and fetches nothing', () => {
   const { version, name } = json(path.join(root, 'package.json'))
   const [plugin] = json(path.join(root, '.claude-plugin', 'marketplace.json')).plugins
   const folder = path.join(root, plugin.source)
   const manifest = json(path.join(folder, '.claude-plugin', 'plugin.json'))
   assert.equal(manifest.name, plugin.name)
   assert.equal(manifest.version, version)
-  assert.deepEqual(json(path.join(folder, '.mcp.json')).mcpServers[name], { command: 'npx', args: ['-y', `${name}@${version}`] })
+  assert.deepEqual(json(path.join(folder, '.mcp.json')).mcpServers[name], { command: name, args: [] })
   assert.match(readFileSync(path.join(folder, 'skills', 'computer-use', 'SKILL.md'), 'utf8'), /^---\nname: computer-use\ndescription: /)
 })

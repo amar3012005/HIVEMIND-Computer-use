@@ -22,7 +22,7 @@ node dist/cli.js doctor
 
 `install` adds the server to the agents it finds: Claude Code, Codex, Cursor and Gemini CLI. Restart the agent afterwards. `doctor` says what works on this computer and how to fix what does not. `uninstall` takes it out again. Any other MCP client: run `node /full/path/to/HIVEMIND-Computer-use/dist/cli.js` as a stdio server.
 
-Wherever this page says `npx -y icarus-computer-use`, write `node dist/cli.js`. The Claude Code plugin comes with the first release. Adding another computer needs ICARUS on that computer too, with `ICARUS_REMOTE_COMMAND` set to how it starts there (for example `node /full/path/dist/cli.js agent`): without it, ICARUS would fetch from npm.
+Wherever this page says `npx -y icarus-computer-use`, write `node dist/cli.js`. The Claude Code plugin comes with the first release. Adding another computer needs ICARUS on that computer too: run `npm link` in a copy there, which puts `icarus-computer-use` on its PATH, or set `ICARUS_REMOTE_COMMAND` to how it starts there (for example `node /full/path/dist/cli.js agent`).
 
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
@@ -102,7 +102,7 @@ In the two runs that missed one, a step waited for a person's approval with nobo
 | `ICARUS_BROWSER_PATH` | The browser to use | found by itself |
 | `ICARUS_HEADLESS` | `1`: no browser window | window |
 | `ICARUS_CONSOLE_OPEN` | `0`: never open the console by itself | opens |
-| `ICARUS_REMOTE_COMMAND` | How the other computer starts ICARUS | through `npx` |
+| `ICARUS_REMOTE_COMMAND` | How the other computer starts ICARUS | its installed `icarus-computer-use`; `npx` when you installed the package |
 | `ICARUS_SSH_BIN` | The `ssh` program | `ssh` |
 | `ICARUS_CLOUD_MINUTES` | Life of a cloud desktop, 5 to 60 | 30 |
 | `ICARUS_E2B_TEMPLATE` | E2B template for the cloud desktop | E2B's desktop |

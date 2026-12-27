@@ -14,6 +14,14 @@ export type Method = 'hello' | 'windows' | 'snapshot' | 'perform' | 'inspect' | 
 /** Printed by the shell of the other computer as soon as the login worked. */
 export const MARKER = 'ICARUS-CONNECTED'
 export const NO_NODE = 'ICARUS-NO-NODE'
+export const NOT_INSTALLED = 'ICARUS-NOT-INSTALLED'
+
+/** What the other computer said it lacks, in words for the person. */
+export function missing(output: string, name: string): string {
+  if (output.includes(NO_NODE)) return `\nNode.js 22.13 or newer is needed on ${name}`
+  if (output.includes(NOT_INSTALLED)) return `\nICARUS is not installed on ${name}: run \`npm link\` in a copy of it there, or set ICARUS_REMOTE_COMMAND`
+  return ''
+}
 
 const MAX_LINE = 32 * 1024 * 1024
 

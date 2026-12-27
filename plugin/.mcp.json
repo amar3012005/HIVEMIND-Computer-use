@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "icarus-computer-use": {
-      "command": "npx",
-      "args": ["-y", "icarus-computer-use@0.1.0"]
+      "command": "icarus-computer-use",
+      "args": []
     }
   }
 }

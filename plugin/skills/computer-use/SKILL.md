@@ -26,4 +26,4 @@ Look, act on what you saw, prove the result.
 - Sending, publishing, deleting, paying and signing in wait for a person. Tell them what is waiting. Never look for another way around it, such as a shell command or a script that does the same.
 - "Unknown" means a step may have happened. Look, then `task` `settle`. Never just repeat it.
 - A refusal means nothing was done. Look at the window again and act on the new observation.
-- If something does not work at all, run `npx -y icarus-computer-use doctor` in a terminal and follow what it says.
+- If something does not work at all, run `icarus-computer-use doctor` in a terminal and follow what it says.

@@ -19,8 +19,15 @@ test('the licence files travel with the package', () => {
   }
 })
 
-test('the plugin starts the version this repository builds', () => {
+test('the plugin is the version this repository builds and fetches nothing', () => {
   const { version } = json('package.json')
   assert.equal(json('plugin/.claude-plugin/plugin.json').version, version)
-  assert.deepEqual(json('plugin/.mcp.json').mcpServers['icarus-computer-use'].args, ['-y', `icarus-computer-use@${version}`])
+  assert.deepEqual(json('plugin/.mcp.json').mcpServers['icarus-computer-use'], { command: 'icarus-computer-use', args: [] })
+})
+
+test('from a copy, another computer is never told to fetch the package', async () => {
+  const { agentScript } = await import('../dist/remote/shell.js')
+  assert.doesNotMatch(agentScript(), /npx/)
+  assert.match(agentScript(), /exec icarus-computer-use agent/)
+  assert.match(agentScript({ fromPackage: true }), /exec npx -y icarus-computer-use@\d+\.\d+\.\d+/)
 })
