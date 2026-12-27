@@ -8,36 +8,23 @@ Open source under [Apache-2.0](LICENSE), from SINGULANCE. No telemetry.
 
 ## Install
 
-You need [Node.js](https://nodejs.org) 22.13 or newer, and macOS or Linux.
+> **Not on npm yet.** Until a release is listed on this repository, do not run `npx icarus-computer-use`: that name on npm is not ours yet, so it could run someone else's code. Install from a copy, as below.
 
-```sh
-npx -y icarus-computer-use install
-npx -y icarus-computer-use doctor
-```
-
-`install` adds the server to the agents it finds: Claude Code, Codex, Cursor and Gemini CLI. Restart the agent afterwards. `doctor` says what works on this computer and how to fix what does not. `uninstall` takes it out again.
-
-Claude Code can also take it as a plugin, which adds a skill that teaches the loop:
-
-```sh
-claude plugin marketplace add amar3012005/HIVEMIND-Computer-use
-claude plugin install icarus-computer-use@icarus
-```
-
-To go back to an earlier version, run its `install`, which pins your agents to it: `npx -y icarus-computer-use@0.1.0 install`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
-
-Any other MCP client: run `npx -y icarus-computer-use` as a stdio server.
-
-From a copy of this repository:
+You need [Node.js](https://nodejs.org) 22.13 or newer, git, and macOS or Linux.
 
 ```sh
 git clone https://github.com/amar3012005/HIVEMIND-Computer-use.git
 cd HIVEMIND-Computer-use
 npm ci
 node dist/cli.js install
+node dist/cli.js doctor
 ```
 
-With a copy, write `node dist/cli.js` wherever this page says `npx -y icarus-computer-use`.
+`install` adds the server to the agents it finds: Claude Code, Codex, Cursor and Gemini CLI. Restart the agent afterwards. `doctor` says what works on this computer and how to fix what does not. `uninstall` takes it out again. Any other MCP client: run `node /full/path/to/HIVEMIND-Computer-use/dist/cli.js` as a stdio server.
+
+Wherever this page says `npx -y icarus-computer-use`, write `node dist/cli.js`. The Claude Code plugin comes with the first release. Adding another computer needs ICARUS on that computer too, with `ICARUS_REMOTE_COMMAND` set to how it starts there (for example `node /full/path/dist/cli.js agent`): without it, ICARUS would fetch from npm.
+
+What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Your first task
 
