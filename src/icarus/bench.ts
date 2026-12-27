@@ -56,7 +56,7 @@ interface Agent {
 }
 
 /** The smallest agent there is: MCP over the server's standard input and output. */
-async function connect(env: Record<string, string>): Promise<Agent> {
+export async function connect(env: Record<string, string>): Promise<Agent> {
   const child: ChildProcess = spawn(process.execPath, [CLI, 'serve'], { stdio: ['pipe', 'pipe', 'ignore'], env: { ...process.env, ...env } })
   const waiting = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>()
   let buffer = ''

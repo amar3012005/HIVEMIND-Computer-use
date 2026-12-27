@@ -1,0 +1,12 @@
+{
+  "name": "icarus",
+  "description": "ICARUS computer-use, from SINGULANCE",
+  "owner": { "name": "SINGULANCE" },
+  "plugins": [
+    {
+      "name": "icarus-computer-use",
+      "source": "./plugin",
+      "description": "See and use this computer: apps, web pages and other machines, with a person in charge."
+    }
+  ]
+}

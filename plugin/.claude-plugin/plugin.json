@@ -1,0 +1,9 @@
+{
+  "name": "icarus-computer-use",
+  "version": "0.1.0",
+  "description": "See and use this computer: apps, web pages and other machines, with a person in charge.",
+  "author": { "name": "SINGULANCE" },
+  "repository": "https://github.com/amar3012005/HIVEMIND-Computer-use",
+  "license": "Apache-2.0",
+  "keywords": ["computer-use", "desktop", "browser", "mcp"]
+}

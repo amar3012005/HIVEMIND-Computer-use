@@ -13,6 +13,9 @@ process.emitWarning = ((warning: string | Error, ...rest: unknown[]) => {
 const HELP = `ICARUS computer-use — lets an AI agent see and use this computer, with a person in charge.
 
   icarus-computer-use              serve an agent over MCP (stdio)
+  icarus-computer-use install      add it to the agents found here      [--agent claude,codex,cursor,gemini]
+  icarus-computer-use uninstall    take it out again                    [--agent ...]
+  icarus-computer-use tools        the tool descriptions for a model    [--format mcp|openai|anthropic|gemini] [--out FILE]
   icarus-computer-use doctor       what works here and what is missing   [--json]
   icarus-computer-use console      see what is being done, approve, stop  [--no-open]
   icarus-computer-use stop         stop everything, now
@@ -99,7 +102,7 @@ async function changeRules(list: 'allow' | 'deny', name: string | undefined): Pr
 export async function main(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv, allowPositionals: true,
-    options: { help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' }, json: { type: 'boolean' }, 'no-open': { type: 'boolean' }, port: { type: 'string' }, last: { type: 'string' }, clicks: { type: 'string' }, runs: { type: 'string' }, desktop: { type: 'boolean' }, out: { type: 'string' }, command: { type: 'string' } },
+    options: { help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' }, json: { type: 'boolean' }, 'no-open': { type: 'boolean' }, port: { type: 'string' }, last: { type: 'string' }, clicks: { type: 'string' }, runs: { type: 'string' }, desktop: { type: 'boolean' }, out: { type: 'string' }, command: { type: 'string' }, agent: { type: 'string' }, format: { type: 'string' } },
   })
   const [command = 'serve', name, host] = positionals
   if (values.help || command === 'help') { console.log(HELP); return 0 }
@@ -112,6 +115,31 @@ export async function main(argv: string[]): Promise<number> {
     case 'agent':
       await agent()
       return -1
+    case 'install':
+    case 'uninstall': {
+      const { AGENTS, install, uninstall, found, outcomeText } = await import('./install.js')
+      const named = values.agent?.split(',').map(a => a.trim().toLowerCase()).filter(Boolean)
+      const unknown = named?.find(a => !(AGENTS as readonly string[]).includes(a))
+      if (unknown) throw new Error(`Unknown agent "${unknown}". Choose from: ${AGENTS.join(', ')}.`)
+      const agents = named as import('./install.js').AgentName[] | undefined
+      if (command === 'install' && !(agents ?? found()).length) {
+        console.log('No agent found here (Claude Code, Codex, Cursor or Gemini CLI). Any other MCP client can start it with: npx -y icarus-computer-use')
+        return 1
+      }
+      const outcomes = command === 'install' ? install(agents) : uninstall(agents)
+      console.log(outcomeText(outcomes))
+      if (command === 'install' && outcomes.some(o => o.state === 'added' || o.state === 'updated')) console.log('Start the agent again to use it. `icarus-computer-use doctor` says what this computer still needs.')
+      return outcomes.some(o => o.state === 'failed') ? 1 : 0
+    }
+    case 'tools': {
+      const { FORMATS, listTools, exportTools } = await import('./export.js')
+      const format = (values.format ?? 'mcp').toLowerCase()
+      if (!(FORMATS as readonly string[]).includes(format)) throw new Error(`Unknown format "${format}". Choose from: ${FORMATS.join(', ')}.`)
+      const text = `${JSON.stringify(exportTools(await listTools(), format as import('./export.js').Format), null, 2)}\n`
+      if (values.out) writeFileSync(values.out, text)
+      else process.stdout.write(text)
+      return 0
+    }
     case 'add': {
       const { addComputer } = await import('./core/computers.js')
       addComputer({ name: name ?? '', ssh: host ?? '', ...(values.command ? { command: values.command } : {}) })
