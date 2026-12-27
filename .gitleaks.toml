@@ -1,0 +1,7 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Made-up values in the tests, and the name of a variable"
+regexTarget = "line"
+regexes = ['''env\.E2B_API_KEY''', '''bravo-hidden-2''', '''e2b_SECRET_key_123''']

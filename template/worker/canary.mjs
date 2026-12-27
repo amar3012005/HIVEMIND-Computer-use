@@ -1,19 +1,11 @@
 import { ComputerOperator } from './operator/operator.mjs'
-import { createJevDecisionEngine } from './operator/jev-decision.mjs'
+import { createHostDecisionEngine } from './operator/host-decisions.mjs'
 import { PlaywrightDriver } from './operator/playwright-driver.mjs'
 
 const endpoint = process.env.HM_CDP_ENDPOINT ?? 'http://127.0.0.1:9222'
-const useJev = process.env.HM_JEV_CANARY === '1'
+const useJev = process.env.HM_DECIDE_HOST === '1'
 let decisionCalls = 0
-const configuredDecisionEngine = useJev
-  ? createJevDecisionEngine({
-      decisionsUrl: process.env.HM_JEV_DECISIONS_URL,
-      gatewayToken: process.env.HM_JEV_GATEWAY_TOKEN,
-      byokAlias: process.env.HM_JEV_BYOK_ALIAS,
-      providerApiKey: process.env.HM_JEV_PROVIDER_API_KEY,
-      model: process.env.HM_JEV_MODEL,
-    })
-  : null
+const configuredDecisionEngine = useJev ? createHostDecisionEngine() : null
 const decisionEngine = configuredDecisionEngine
   ? { choose: async input => {
       decisionCalls += 1

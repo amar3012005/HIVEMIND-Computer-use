@@ -100,7 +100,8 @@ export class ComputerRunExecutor {
       // Human takeover intentionally retains the E2B lease; all terminal
       // execution paths destroy their ephemeral computer.
       if (computer && finalStatus !== 'human' && TERMINAL.has(finalStatus)) {
-        await computer.destroy?.()
+        // A desktop that could not be closed is still ended by its own time limit.
+        try { await computer.destroy?.() } catch { /* nothing more to do from here */ }
       }
     }
   }

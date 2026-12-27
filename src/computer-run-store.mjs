@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 const EMPTY = Object.freeze({ version: 1, runs: [] })
@@ -43,8 +43,94 @@ export class FileComputerRunStore {
     return work
   }
 
-  async list() { return this.transaction(runs => runs) }
-  async get(computerRunId) { return this.transaction(runs => runs.find(run => run.computer_run_id === computerRunId) ?? null) }
+  // Reading writes nothing.
+  async list() { await this.queue; return (await this.#read()).runs }
+  async get(computerRunId) { return (await this.list()).find(run => run.computer_run_id === computerRunId) ?? null }
+}
+
+/**
+ * The same port on SQLite, for a service that keeps many runs: one run is read by
+ * its number, and a change is committed whole. The runs of the JSON store next to
+ * it are taken over once.
+ */
+export class SqliteComputerRunStore {
+  constructor(root) {
+    this.root = root
+    this.file = path.join(root, 'computer-runs.db')
+    this.queue = Promise.resolve()
+    this.opening = null
+    /** Desktops kept ready, written down so a restart can shut them down. */
+    this.warm = {
+      add: async id => { (await this.#db()).prepare('INSERT OR IGNORE INTO warm (sandbox_id) VALUES (?)').run(id) },
+      remove: async id => { (await this.#db()).prepare('DELETE FROM warm WHERE sandbox_id = ?').run(id) },
+      list: async () => (await this.#db()).prepare('SELECT sandbox_id FROM warm').all().map(row => row.sandbox_id),
+    }
+  }
+
+  #db() {
+    return this.opening ??= this.#open().catch(error => { this.opening = null; throw error })
+  }
+
+  async #open() {
+    const { DatabaseSync } = await import('node:sqlite')
+    await mkdir(this.root, { recursive: true })
+    const db = new DatabaseSync(this.file)
+    await chmod(this.file, 0o600)
+    db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL')
+    db.exec('CREATE TABLE IF NOT EXISTS runs (computer_run_id TEXT PRIMARY KEY, run TEXT NOT NULL)')
+    db.exec('CREATE TABLE IF NOT EXISTS warm (sandbox_id TEXT PRIMARY KEY)')
+    const old = path.join(this.root, 'computer-runs.json')
+    let kept = null
+    try { kept = JSON.parse(await readFile(old, 'utf8')) }
+    catch (error) { if (error.code !== 'ENOENT') throw error }
+    if (kept) {
+      const insert = db.prepare('INSERT OR IGNORE INTO runs (computer_run_id, run) VALUES (?, ?)')
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        for (const run of kept.runs ?? []) insert.run(run.computer_run_id, JSON.stringify(run))
+        db.exec('COMMIT')
+      } catch (error) { db.exec('ROLLBACK'); throw error }
+      await rename(old, `${old}.imported`)
+    }
+    return db
+  }
+
+  async transaction(callback) {
+    const work = this.queue.then(async () => {
+      const db = await this.#db()
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        const rows = db.prepare('SELECT run FROM runs ORDER BY rowid').all()
+        const runs = rows.map(row => JSON.parse(row.run))
+        const result = await callback(runs)
+        const save = db.prepare('INSERT INTO runs (computer_run_id, run) VALUES (?, ?) ON CONFLICT (computer_run_id) DO UPDATE SET run = excluded.run')
+        runs.forEach((run, index) => {
+          const json = JSON.stringify(run)
+          if (json !== rows[index]?.run) save.run(run.computer_run_id, json)
+        })
+        db.exec('COMMIT')
+        return clone(result)
+      } catch (error) {
+        db.exec('ROLLBACK')
+        throw error
+      }
+    })
+    this.queue = work.catch(() => {})
+    return work
+  }
+
+  async list() { return (await this.#db()).prepare('SELECT run FROM runs ORDER BY rowid').all().map(row => JSON.parse(row.run)) }
+
+  async get(computerRunId) {
+    const row = (await this.#db()).prepare('SELECT run FROM runs WHERE computer_run_id = ?').get(computerRunId)
+    return row ? JSON.parse(row.run) : null
+  }
+
+  async close() {
+    await this.queue
+    if (this.opening) (await this.opening).close()
+    this.opening = null
+  }
 }
 
 export const POSTGRES_COMPUTER_POOL_SCHEMA = `

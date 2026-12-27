@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { ComputerPoolManager } from './computer-pool-manager.mjs'
-import { FileComputerRunStore } from './computer-run-store.mjs'
+import { SqliteComputerRunStore } from './computer-run-store.mjs'
 import { createComputerPoolServer } from './computer-pool-server.mjs'
 import { createE2BOperatorFactories } from './e2b-operator-factory.mjs'
 import { cloudflareJevDecisionConfig } from './operator/jev-decision.mjs'
@@ -33,15 +33,20 @@ function safeFailureCode(error) {
   return message || 'unknown_error'
 }
 const pool = new ComputerPoolManager({
-  store: new FileComputerRunStore(stateDir), maxActive,
-  createComputer: async run => {
-    const computer = await computerFactory({ run })
+  store: new SqliteComputerRunStore(stateDir), maxActive,
+  warm: Number(process.env.HIVEMIND_COMPUTER_POOL_WARM ?? 0),
+  destroyComputer: sandboxId => Sandbox.kill(sandboxId),
+  createComputer: async (run, { onSandbox } = {}) => {
+    const computer = await computerFactory({ run, onSandbox })
     // Pool owns lifecycle and destroys terminal runs. The E2B factory uses the
     // more explicit `destroy` name; adapt it to the pool's private handle API.
     computer.kill = computer.destroy
     return computer
   },
 })
+// End what a process before this one left half done, then fill the spare desktops.
+await pool.recover()
+void pool.fillWarm().catch(() => {})
 
 async function executeRun(submitted) {
   const run = await pool.get(submitted.computer_run_id)
@@ -101,6 +106,8 @@ server.listen(port, host, () => console.log(`HIVE-MIND computer pool listening o
 const maintenance = setInterval(async () => {
   try {
     await pool.reclaimExpired()
+    await pool.closeLeftovers()
+    void pool.fillWarm().catch(() => {})
     while (true) {
       const next = await pool.startNext()
       if (!next) break

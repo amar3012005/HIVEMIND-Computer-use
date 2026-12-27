@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import { cloudflareJevDecisionConfig } from './operator/jev-decision.mjs'
+import { runDesktopWorker } from './e2b-operator-factory.mjs'
+import { cloudflareJevDecisionConfig, createJevDecisionEngine } from './operator/jev-decision.mjs'
 
 if (!process.env.E2B_API_KEY) throw new Error('E2B_API_KEY is required in this process environment; never commit or log it.')
 
@@ -15,7 +16,6 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const outputDir = path.join(root, 'evidence', new Date().toISOString().replaceAll(':', '-'))
 const fixturePath = '/home/user/hm-computer-worker/profile.html'
 const chromeLog = '/tmp/hm-computer-operator-chrome.log'
-const workerLog = '/tmp/hm-computer-operator-worker.log'
 const phase = name => console.log(JSON.stringify({ phase: name }))
 
 const fixture = `<!doctype html><meta charset="utf-8"><title>Acme profile</title>
@@ -36,9 +36,8 @@ let chrome
 try {
   phase('create_desktop')
   desktop = await Sandbox.create(template, {
-    // The deterministic fixture remains network-isolated. The one Jev request
-    // needs egress to the existing Cloudflare Gateway custom-provider route.
-    allowInternetAccess: useJev,
+    // The fixture needs no network: the model, if used, is asked from the host.
+    allowInternetAccess: false,
     timeoutMs: 5 * 60_000,
     requestTimeoutMs: 60_000,
     metadata: { app: 'hivemind', test: 'dom-operator-canary-v1' },
@@ -72,22 +71,15 @@ try {
   // E2B's RPC timeout does not itself kill the remote process or return its
   // partial output. Bound the process inside the microVM so a failed worker
   // yields diagnostics and cannot consume an acquired computer indefinitely.
-  const run = await desktop.commands.run(
-    `timeout --signal=TERM --kill-after=5s 45s node canary.mjs >${workerLog} 2>&1; status=$?; cat ${workerLog}; printf '\\n__HM_WORKER_EXIT=%s\\n' \"$status\"`,
+  const run = await runDesktopWorker(
+    desktop,
+    `timeout --signal=TERM --kill-after=5s 45s node canary.mjs 2>&1; status=$?; printf '\\n__HM_WORKER_EXIT=%s\\n' \"$status\"`,
     {
-    cwd: '/home/user/hm-computer-worker',
-    timeoutMs: 60_000,
-    envs: {
-      DISPLAY: ':0',
-      HM_CDP_ENDPOINT: 'http://127.0.0.1:9222',
-      ...(useJev ? {
-        HM_JEV_CANARY: '1',
-        HM_JEV_DECISIONS_URL: jev.decisionsUrl,
-        HM_JEV_GATEWAY_TOKEN: jev.gatewayToken,
-        HM_JEV_BYOK_ALIAS: jev.byokAlias,
-        HM_JEV_MODEL: jev.model,
-      } : {}),
-    },
+      cwd: '/home/user/hm-computer-worker',
+      timeoutMs: 60_000,
+      envs: { DISPLAY: ':0', HM_CDP_ENDPOINT: 'http://127.0.0.1:9222' },
+      // The model is asked from here; the desktop gets no key.
+      engine: useJev ? createJevDecisionEngine(jev) : null,
     },
   )
   phase('capture_evidence')

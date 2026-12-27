@@ -8,10 +8,11 @@ import { validateComputerSubgoal } from './computer-pool-manager.mjs'
 export class AgentScopeComputerBridge {
   constructor({ pool }) { if (!pool?.submit) throw new TypeError('pool.submit is required'); this.pool = pool }
 
-  async runComputerTask({ organization_id, agent_run_id, objective, allowed_domains, browser_plan, max_steps = 12, timeout_ms = 120_000 }) {
+  async runComputerTask({ organization_id, agent_run_id, objective, allowed_domains, browser_plan, capabilities, max_steps = 12, timeout_ms = 120_000 }) {
     const accepted = await this.pool.submit(validateComputerSubgoal({
       organization_id, agent_run_id, objective, allowed_domains,
       browser_plan,
+      capabilities,
       limits: { max_steps, timeout_ms },
     }))
     return {

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { ComputerOperator } from './operator/operator.mjs'
-import { createJevDecisionEngine } from './operator/jev-decision.mjs'
+import { createHostDecisionEngine } from './operator/host-decisions.mjs'
 import { PlaywrightDriver } from './operator/playwright-driver.mjs'
 import { verifySemanticEvidence } from './operator/semantic-verifier.mjs'
 
@@ -17,21 +17,8 @@ if (!completion || completion.kind !== 'visible_text' || typeof completion.selec
   throw new Error('computer_run_completion_contract_invalid')
 }
 
-const configuredDecisionEngine = process.env.HM_JEV_ENABLED !== '1' ? null
-  : process.env.HM_JEV_DEV_DIRECT === '1'
-    ? createJevDecisionEngine({
-        decisionsUrl: process.env.HM_JEV_DECISIONS_URL,
-        apiKey: process.env.HM_JEV_API_KEY,
-        httpReferer: process.env.HM_JEV_HTTP_REFERER,
-        title: process.env.HM_JEV_TITLE,
-        model: process.env.HM_JEV_MODEL,
-      })
-    : createJevDecisionEngine({
-        decisionsUrl: process.env.HM_JEV_DECISIONS_URL,
-        gatewayToken: process.env.HM_JEV_GATEWAY_TOKEN,
-        byokAlias: process.env.HM_JEV_BYOK_ALIAS,
-        model: process.env.HM_JEV_MODEL,
-      })
+// The model is asked by the host that leased this desktop. No key is in here.
+const configuredDecisionEngine = process.env.HM_DECIDE_HOST === '1' ? createHostDecisionEngine() : null
 let decisionCalls = 0
 const decisionEngine = configuredDecisionEngine ? { choose: async input => {
   decisionCalls += 1
