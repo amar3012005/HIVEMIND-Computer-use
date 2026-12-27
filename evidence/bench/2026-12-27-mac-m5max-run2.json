@@ -1,0 +1,83 @@
+{
+  "version": "0.1.0",
+  "date": "2026-12-27T17:03:00.915Z",
+  "machine": {
+    "system": "darwin 27.0.0 arm64",
+    "cpu": "Apple M5 Max",
+    "cores": 18,
+    "memoryGB": 36,
+    "node": "v24.22.1",
+    "browser": "Google Chrome 159.0.8154.113"
+  },
+  "rows": [
+    {
+      "name": "Server ready after start",
+      "value": "117 ms median, 123 ms p95",
+      "target": "p95 1500 ms",
+      "ok": true,
+      "detail": {
+        "median": 117,
+        "p95": 123,
+        "runs": 5
+      }
+    },
+    {
+      "name": "Tool descriptions",
+      "value": "6102 characters, about 1526 tokens",
+      "target": "at most 2500 tokens",
+      "ok": true
+    },
+    {
+      "name": "Look at a page with 100 controls",
+      "value": "5 ms median, 7 ms p95",
+      "target": "p95 150 ms",
+      "ok": true,
+      "detail": {
+        "median": 5,
+        "p95": 7,
+        "runs": 40
+      }
+    },
+    {
+      "name": "One click and seeing the result",
+      "value": "79 ms median, 81 ms p95",
+      "target": "p95 350 ms",
+      "ok": true,
+      "detail": {
+        "median": 79,
+        "p95": 81,
+        "runs": 40
+      }
+    },
+    {
+      "name": "Second look after one change",
+      "value": "93% smaller than the first",
+      "target": "at least 80% smaller",
+      "ok": true
+    },
+    {
+      "name": "Look at a page with 600 controls",
+      "value": "17 ms median, 19 ms p95",
+      "target": "p95 120 ms",
+      "ok": true,
+      "detail": {
+        "median": 17,
+        "p95": 19,
+        "runs": 20
+      }
+    },
+    {
+      "name": "Wrong clicks on a changing page",
+      "value": "0 of 100 (99 landed, 1 refused)",
+      "target": "0",
+      "ok": true
+    }
+  ],
+  "clicks": {
+    "tried": 100,
+    "landed": 99,
+    "refused": 1,
+    "wrong": 0
+  },
+  "ok": true
+}
