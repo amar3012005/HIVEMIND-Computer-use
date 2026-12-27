@@ -19,6 +19,9 @@ const HELP = `ICARUS computer-use — lets an AI agent see and use this computer
   icarus-computer-use resume       allow work again
   icarus-computer-use allow NAME   always allow an app or site, e.g. app:textedit or site:example.com
   icarus-computer-use deny NAME    never allow it
+  icarus-computer-use add NAME SSH add another computer, e.g. add pi pi@raspberry.local
+  icarus-computer-use remove NAME  forget it
+  icarus-computer-use computers    the computers added
   icarus-computer-use rules        list what is allowed and refused
   icarus-computer-use receipts     the record of steps                   [--last N]
   icarus-computer-use bench        measure speed and wrong clicks here   [--clicks N] [--desktop] [--out FILE]
@@ -38,7 +41,8 @@ async function serve(): Promise<void> {
     if (ending) return
     ending = true
     // Never hang on a driver that does not answer while shutting down.
-    setTimeout(() => process.exit(0), 3000).unref()
+    // Long enough for a cloud desktop to be shut down, never a hang.
+    setTimeout(() => process.exit(0), 15_000).unref()
     void handle.close().catch(() => {}).then(() => app.close()).catch(() => {}).then(() => process.exit(0))
   }
   process.stdin.on('end', end)
@@ -46,6 +50,27 @@ async function serve(): Promise<void> {
   process.on('SIGINT', end)
   process.on('SIGTERM', end)
   if (process.stdin.isTTY) process.stderr.write('ICARUS computer-use is ready and waiting for an agent (Ctrl+C to end). `icarus-computer-use --help` lists the commands.\n')
+}
+
+/** The far end, started by another computer over SSH or inside a cloud desktop. */
+async function agent(): Promise<void> {
+  const [{ serveAgent, findDesktop }, { LocalMachine }, { BrowserMachine }] = await Promise.all([
+    import('./remote/agent.js'), import('./machines/local.js'), import('./machines/browser.js'),
+  ])
+  findDesktop()
+  const machines = { local: new LocalMachine(), browser: new BrowserMachine() }
+  let ending = false
+  const end = (): void => {
+    if (ending) return
+    ending = true
+    setTimeout(() => process.exit(0), 5000).unref()
+    void Promise.allSettled([machines.local.close(), machines.browser.close()]).then(() => process.exit(0))
+  }
+  process.on('SIGINT', end)
+  process.on('SIGTERM', end)
+  process.on('SIGHUP', end)
+  await serveAgent(process.stdin, process.stdout, machines)
+  end()
 }
 
 async function withStore<T>(work: (store: import('./core/store.js').Store) => T): Promise<T> {
@@ -74,9 +99,9 @@ async function changeRules(list: 'allow' | 'deny', name: string | undefined): Pr
 export async function main(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv, allowPositionals: true,
-    options: { help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' }, json: { type: 'boolean' }, 'no-open': { type: 'boolean' }, port: { type: 'string' }, last: { type: 'string' }, clicks: { type: 'string' }, runs: { type: 'string' }, desktop: { type: 'boolean' }, out: { type: 'string' } },
+    options: { help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' }, json: { type: 'boolean' }, 'no-open': { type: 'boolean' }, port: { type: 'string' }, last: { type: 'string' }, clicks: { type: 'string' }, runs: { type: 'string' }, desktop: { type: 'boolean' }, out: { type: 'string' }, command: { type: 'string' } },
   })
-  const [command = 'serve', name] = positionals
+  const [command = 'serve', name, host] = positionals
   if (values.help || command === 'help') { console.log(HELP); return 0 }
   if (values.version) { console.log((await import('./version.js')).VERSION); return 0 }
 
@@ -84,6 +109,32 @@ export async function main(argv: string[]): Promise<number> {
     case 'serve':
       await serve()
       return -1
+    case 'agent':
+      await agent()
+      return -1
+    case 'add': {
+      const { addComputer } = await import('./core/computers.js')
+      addComputer({ name: name ?? '', ssh: host ?? '', ...(values.command ? { command: values.command } : {}) })
+      console.log(`Added ${name}. Agents started from now on see it as a machine.`)
+      const { sshMachine } = await import('./remote/ssh.js')
+      const { readComputers } = await import('./core/computers.js')
+      const machine = sshMachine(readComputers().find(c => c.name === name)!)
+      const problem = await machine.problem()
+      console.log(problem ?? `It answers: ${name} is ready.`)
+      await machine.close()
+      return problem ? 1 : 0
+    }
+    case 'remove': {
+      const { removeComputer } = await import('./core/computers.js')
+      if (!removeComputer(name ?? '')) throw new Error(`There is no computer "${name ?? ''}".`)
+      console.log(`Removed ${name}.`)
+      return 0
+    }
+    case 'computers': {
+      const { readComputers } = await import('./core/computers.js')
+      console.log(readComputers().map(c => `${c.name}  ssh ${c.ssh}`).join('\n') || 'No computers added. Add one with: icarus-computer-use add NAME user@host')
+      return 0
+    }
     case 'bench': {
       const { runBench, benchText } = await import('./bench.js')
       const count = (text: string | undefined): number | undefined => text === undefined ? undefined : Number.parseInt(text, 10) || 0

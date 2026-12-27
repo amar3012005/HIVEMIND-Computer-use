@@ -79,7 +79,7 @@ export function createServer(options: ServerOptions): McpServer {
 
   server.registerTool('machines', {
     title: 'Machines and windows',
-    description: 'List the machines and their open windows, open a web address, app or file, or close a window. machine "local" is this computer’s apps, "browser" a separate browser with its own sign-ins.',
+    description: 'List the machines and their open windows, open a web address, app or file, or close a window. machine "local" is this computer’s apps, "browser" a separate browser with its own sign-ins; any other name is another computer or a cloud desktop.',
     inputSchema: z.object({
       action: z.enum(['list', 'open', 'close']).optional().describe('default list'),
       machine: z.string().optional(),

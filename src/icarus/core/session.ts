@@ -12,7 +12,8 @@ import { errorText, IcarusError } from './errors.js'
 import { describe, findAgain, indexOf, RefBook } from './match.js'
 import { readRules, scopeName, scopeOf, verdict } from './policy.js'
 import { fence, renderChanges, renderFull, windowHeading, type Observation } from './render.js'
-import { CREDENTIAL_FIELD, judge, type Judgement } from './risk.js'
+import { judge, type Judgement } from './risk.js'
+import { maskSecrets } from './secrets.js'
 import type { ActionRow, Store, TaskRow } from './store.js'
 import { clip, quote, safeUrl } from './text.js'
 import { ACTION_KINDS, type Action, type Element, type Machine, type Picture, type Snapshot, type WindowInfo } from './types.js'
@@ -22,7 +23,6 @@ export const CONSOLE_MARK = 'ICARUS · console'
 const SYSTEM_PROMPTS = /^(?:securityagent|universalaccessauthwarn|usernotificationcenter|tccd|coreautha|loginwindow|polkit.*|gcr-prompter|pinentry.*)$/i
 const SETTLE_MS = 30
 const SETTLE_MORE_MS = 100
-const FIELD_ROLES = new Set(['textbox', 'searchbox', 'combobox', 'spinbutton'])
 const MAX_ACTIONS = 20
 const OPENS: ReadonlySet<string> = new Set(['click', 'press', 'check', 'uncheck', 'select'])
 const KEPT_OBSERVATIONS = 60
@@ -134,10 +134,17 @@ export class Session {
   private async allWindows(machineId?: string): Promise<Array<{ machine: Machine; window: WindowInfo }>> {
     const machines = machineId ? [this.machine(machineId)] : [...this.machinesById.values()]
     const out: Array<{ machine: Machine; window: WindowInfo }> = []
-    for (const machine of machines) {
-      if (!machineId && await machine.problem()) continue
-      for (const window of await this.windowsOf(machine)) out.push({ machine, window })
-    }
+    const lists = await Promise.all(machines.map(async machine => {
+      if (!machineId && await machine.problem()) return []
+      try {
+        return (await this.windowsOf(machine)).map(window => ({ machine, window }))
+      } catch (error) {
+        // Another computer that stopped answering does not hide the windows of the rest.
+        if (!machineId && machines.length > 1) return []
+        throw error
+      }
+    }))
+    out.push(...lists.flat())
     return out
   }
 
@@ -156,21 +163,7 @@ export class Session {
     if (console_ || SYSTEM_PROMPTS.test(snapshot.window.app)) {
       throw new IcarusError('off_limits', 'That window is off limits: it is where a person approves steps or gives permissions.')
     }
-    // Whatever a machine read, a secret's value goes no further than this.
-    const secrets: string[] = []
-    for (const element of snapshot.elements) {
-      if (element.secret || element.role === 'password' || (FIELD_ROLES.has(element.role) && CREDENTIAL_FIELD.test(element.name))) {
-        element.secret = true
-        if (element.value && element.value !== '•') { secrets.push(element.value); element.value = '•' }
-      }
-    }
-    for (const secret of secrets.filter(s => s.length >= 4)) {
-      for (const element of snapshot.elements) {
-        if (element.name.includes(secret)) element.name = element.name.replaceAll(secret, '•')
-        if (element.value?.includes(secret)) element.value = element.value.replaceAll(secret, '•')
-      }
-    }
-    return snapshot
+    return maskSecrets(snapshot)
   }
 
   private remember(machine: Machine, windowId: string, snapshot: Snapshot): Seen {
@@ -238,6 +231,12 @@ export class Session {
     if (this.store.stoppedSince()) return this.stopped()
 
     if (input.action === 'close') {
+      if (!input.window && input.machine && this.machine(input.machine).kind === 'cloud') {
+        const cloud = this.machine(input.machine)
+        await this.lock(cloud).run(() => cloud.close())
+        this.lastActionSeq = ++this.seq
+        return { text: `${cloud.id} is shut down. Opening something there starts a new, empty one.` }
+      }
       if (!input.window) return { isError: true, text: 'Say which window to close.' }
       const { machine, window } = await this.findWindow(input.window, input.machine)
       if (!machine.closeWindow) return { isError: true, text: 'Windows cannot be closed this way on that machine. Use the app’s own close or quit menu with act.' }
@@ -285,8 +284,11 @@ export class Session {
 
   private async listMachines(machineId?: string): Promise<Reply> {
     const out: string[] = []
-    for (const machine of machineId ? [this.machine(machineId)] : this.machinesById.values()) {
-      const problem = await machine.problem()
+    const machines = machineId ? [this.machine(machineId)] : [...this.machinesById.values()]
+    // Asked at once: one computer that does not answer must not hold up the others.
+    const problems = await Promise.all(machines.map(machine => machine.problem()))
+    for (const [i, machine] of machines.entries()) {
+      const problem = problems[i]!
       const notice = problem ? null : await machine.notice?.()
       out.push(`${machine.id}: ${machine.describe()} — ${problem ? `not usable: ${problem}` : notice ? `not usable right now: ${notice}` : 'ready'}`)
       if (problem) continue
