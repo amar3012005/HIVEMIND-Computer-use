@@ -8,6 +8,7 @@ import { ComputerPoolManager, validateComputerSubgoal } from '../src/computer-po
 import { FileComputerRunStore } from '../src/computer-run-store.mjs'
 import { WholeDesktopDriver } from '../src/whole-desktop-driver.mjs'
 import { createComputerPoolServer } from '../src/computer-pool-server.mjs'
+import { assessComputerAuthority } from '../src/operator/authority-policy.mjs'
 import { ComputerPoolClient } from '../src/computer-pool-client.mjs'
 
 async function setup({ maxActive = 2, clock = () => Date.UTC(2026, 8, 22) } = {}) {
@@ -162,7 +163,11 @@ test('agent-neutral HTTP client submits, resumes status events, and reads verifi
       token: 'test-control-token',
       organizationId: 'org-other',
     })
-    await assert.rejects(wrongOrgClient.get(accepted.computer_run_id), error => error.status === 403)
+    // Another organisation gets the answer an unknown number gets, on every run route.
+    await assert.rejects(wrongOrgClient.get(accepted.computer_run_id), error => error.status === 404)
+    await assert.rejects(wrongOrgClient.cancel(accepted.computer_run_id), error => error.status === 404)
+    await assert.rejects(wrongOrgClient.humanSession(accepted.computer_run_id), error => error.status === 404)
+    await assert.rejects(wrongOrgClient.events(accepted.computer_run_id).next(), /not_found|404/)
   } finally { await new Promise(resolve => server.close(resolve)) }
 })
 
@@ -279,4 +284,25 @@ test('human session URL is available only through the explicit authorized endpoi
     const runResponse = await fetch(`${base}/v1/computer-runs/${accepted.computer_run_id}`, { headers })
     assert.doesNotMatch(await runResponse.text(), /password=secret/)
   } finally { await new Promise(resolve => server.close(resolve)) }
+})
+
+test('a risky step declared in either documented place stops for a person', async () => {
+  const { pool } = await setup({ maxActive: 20 })
+  const decide = async (suffix, extra) => {
+    const run = await pool.submit({ ...job(suffix), ...extra })
+    return assessComputerAuthority({ job: { permissions: ['navigate', 'read'] }, plan: run.browser_plan }).automatic
+  }
+  assert.equal(await decide('read', { capabilities: ['navigate', 'read'] }), true)
+  const risky = ['authenticate', 'credential_entry', 'mfa', 'external_write', 'send', 'publish', 'delete', 'payment', 'teleport_money']
+  for (const kind of risky) {
+    assert.equal(await decide(`top-${kind}`, { capabilities: ['navigate', 'read', kind] }), false, `top-level ${kind}`)
+    assert.equal(await decide(`plan-${kind}`, { browser_plan: { ...browserPlan, authority: { capabilities: [kind] } } }), false, `plan ${kind}`)
+  }
+  // A harmless top-level list never clears what the plan declares.
+  assert.equal(await decide('both', { capabilities: ['read'], browser_plan: { ...browserPlan, authority: { capabilities: ['delete'] } } }), false)
+  assert.equal(await decide('flag', { capabilities: ['read'], browser_plan: { ...browserPlan, authority: { requires_human: true } } }), false)
+  await assert.rejects(() => pool.submit({ ...job('bad'), capabilities: 'send' }), /capabilities must be a string array/)
+
+  const bridged = await new AgentScopeComputerBridge({ pool }).runComputerTask({ ...job('bridge'), capabilities: ['send'] })
+  assert.deepEqual((await pool.get(bridged.computer_run_id)).browser_plan.authority.capabilities, ['send'])
 })

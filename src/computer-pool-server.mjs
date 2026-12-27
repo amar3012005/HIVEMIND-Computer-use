@@ -116,8 +116,8 @@ export function createComputerPoolServer({ pool, authorize, executeRun = null, g
       const match = url.pathname.match(/^\/v1\/computer-runs\/([0-9a-f-]{36})(?:\/(events|human-takeover|human-session|resume|cancel))?$/i)
       if (!match) return json(response, 404, { status: 'not_found' })
       const run = await pool.get(match[1])
-      if (!run) return json(response, 404, { status: 'not_found' })
-      if (principal.organization_id && principal.organization_id !== run.organization_id) return json(response, 403, { status: 'blocked', reason: 'organization_scope_mismatch' })
+      // Another organisation's run answers exactly like one that does not exist.
+      if (!run || (principal.organization_id && principal.organization_id !== run.organization_id)) return json(response, 404, { status: 'not_found' })
       if (request.method === 'GET' && !match[2]) return json(response, 200, publicRun(run))
       if (request.method === 'GET' && match[2] === 'events') {
         const headerCursor = Number(request.headers['last-event-id'])
@@ -137,7 +137,7 @@ export function createComputerPoolServer({ pool, authorize, executeRun = null, g
       return json(response, 405, { status: 'method_not_allowed' })
     } catch (error) {
       const message = String(error?.message || error)
-      const status = /required|allowed_domains|limits|objective|browser_plan|completion|client_id|client_run_id/.test(message) ? 400 : 500
+      const status = /required|allowed_domains|limits|objective|browser_plan|completion|capabilities|client_id|client_run_id/.test(message) ? 400 : 500
       return json(response, status, { status: 'failed_closed', reason: status === 400 ? 'invalid_computer_subgoal' : 'computer_pool_request_failed' })
     }
   })

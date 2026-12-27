@@ -32,6 +32,19 @@ function appendStatusEvent(run, clock) {
   })
 }
 
+// What the caller declares the run will do. Both documented places count: the top-level
+// `capabilities` of the request and `browser_plan.authority.capabilities`. The first is
+// folded into the second, which is what reaches the authority policy in the desktop.
+function withDeclaredCapabilities(input) {
+  const top = input.capabilities
+  const inPlan = input.browser_plan.authority?.capabilities
+  for (const list of [top, inPlan]) {
+    if (list != null && (!Array.isArray(list) || list.some(item => typeof item !== 'string' || !item.trim()))) throw new TypeError('capabilities must be a string array')
+  }
+  if (!top?.length) return input.browser_plan
+  return { ...input.browser_plan, authority: { ...input.browser_plan.authority, capabilities: [...new Set([...(inPlan ?? []), ...top])] } }
+}
+
 export function validateComputerSubgoal(input) {
   if (!input || typeof input !== 'object') throw new TypeError('computer sub-goal must be an object')
   const objective = requireText(input.objective, 'objective')
@@ -53,7 +66,7 @@ export function validateComputerSubgoal(input) {
     timeout_ms: Math.min(Math.max(Number(input.limits?.timeout_ms ?? 120_000), 1_000), 15 * 60_000),
   }
   if (!Number.isInteger(limits.max_steps) || !Number.isInteger(limits.timeout_ms)) throw new TypeError('limits must be integers')
-  return { objective, organization_id: organizationId, client_id: clientId, client_run_id: clientRunId, agent_run_id: agentRunId, idempotency_key: idempotencyKey, browser_plan: input.browser_plan, allowed_domains: allowedDomains, limits }
+  return { objective, organization_id: organizationId, client_id: clientId, client_run_id: clientRunId, agent_run_id: agentRunId, idempotency_key: idempotencyKey, browser_plan: withDeclaredCapabilities(input), allowed_domains: allowedDomains, limits }
 }
 
 /**

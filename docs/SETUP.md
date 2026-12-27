@@ -56,6 +56,6 @@ Point client at `http://127.0.0.1:8792`. To stop, use `docker compose -f docker-
 - `E2B_API_KEY is required`: export it into server environment; `.env.example` alone has no values.
 - Template not found: run `npm run build:dom-template` under same E2B account or set `E2B_TEMPLATE_NAME`.
 - Connection refused: confirm pool process, URL/port, and loopback binding. `curl http://127.0.0.1:8789/healthz` checks listener only, not E2B readiness.
-- 401/403: client and server tokens must match; organization header must match the run.
+- 401: client and server tokens must match. 403 when submitting: the organization header must match `organization_id` in the body. 404 for a run you know exists: the organization header must match the run.
 - Port occupied: change `HIVEMIND_COMPUTER_POOL_PORT` on host or `HIVEMIND_COMPUTER_POOL_HOST_PORT` in Compose and update client URL.
 - Browser site unavailable: distinguish page/network failure from pool failure via run status and evidence. Do not treat an HTTP listener or unit tests as a successful real-desktop canary.

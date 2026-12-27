@@ -34,7 +34,7 @@ for await (const event of client.events(submitted.computer_run_id)) {
 console.log(await client.get(submitted.computer_run_id))
 ```
 
-`ComputerPoolClient` sends bearer token and `X-Hivemind-Organization-Id`. Raw HTTP clients must send those headers and `Content-Type: application/json`; POST body must include matching `organization_id`. Send stable `Idempotency-Key` for retries. Replaying the same key in the same organization returns the existing run ID rather than provisioning another desktop. A different organization cannot read that run. Run IDs are durable within configured local store; in-process E2B handles are not durable across process restarts.
+`ComputerPoolClient` sends bearer token and `X-Hivemind-Organization-Id`. Raw HTTP clients must send those headers and `Content-Type: application/json`; POST body must include matching `organization_id`. Send stable `Idempotency-Key` for retries. Replaying the same key in the same organization returns the existing run ID rather than provisioning another desktop. A different organization cannot read that run: it gets the same `404 not_found` as for an unknown ID. Run IDs are durable within configured local store; in-process E2B handles are not durable across process restarts.
 
 ## Routes
 
@@ -52,4 +52,4 @@ Pool statuses include queued, agent, human, completed, failed, cancelled, and ex
 
 ## Authority
 
-Only read/navigation are auto-authorized. Login, MFA, CAPTCHA, credentials, send/publish, delete, payment, and other irreversible actions need explicit human handling. Any caller requesting broader capabilities remains subject to `src/operator/authority-policy.mjs`; a model decision is never authority. Jev/Cloudflare decision routing is optional and used for ambiguous DOM choice, not as a policy bypass.
+Only read/navigation are auto-authorized. Login, MFA, CAPTCHA, credentials, send/publish, delete, payment, and other irreversible actions need explicit human handling. Declare them in the top-level `capabilities` or in `browser_plan.authority.capabilities`; both count. Any caller requesting broader capabilities remains subject to `src/operator/authority-policy.mjs`; a model decision is never authority. Jev/Cloudflare decision routing is optional and used for ambiguous DOM choice, not as a policy bypass.
