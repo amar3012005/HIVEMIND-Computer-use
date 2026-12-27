@@ -6,6 +6,7 @@ import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { promisify } from 'node:util'
+import { chromium } from 'playwright-core'
 import { findBrowser } from '../dist/machines/browser.js'
 import { Store } from '../dist/core/store.js'
 import { CLI, observationId, ref, serve, startServer, tempHome } from './helpers.mjs'
@@ -172,6 +173,64 @@ describe('a person in charge', { skip }, () => {
     const state = await (await fetch(`${origin}/api/state`, { headers: { authorization: `Bearer ${key}` } })).json()
     assert.ok(state.waiting.length >= 1, 'what waits is listed')
     assert.ok(state.receipts.length >= 1, 'the last steps are listed')
+  })
+
+  it('cannot be read or pressed by the agent, even with its key', async () => {
+    const opened = await agent.call('machines', { action: 'open', url: consoleUrl })
+    const window = /\b(b\d+)\b/.exec(opened.text)?.[1]
+    const seen = window ? await agent.call('observe', { window }) : opened
+    assert.ok(!/button "(Yes|No|Always allow|Stop everything|Resume)/.test(opened.text + seen.text), seen.text)
+    assert.equal(seen.isError, true, seen.text)
+    assert.match(seen.text, /only a person/)
+    // Addresses with secrets in them are not written into the record.
+    await agent.call('machines', { action: 'open', url: `${site.base}/count?page=2&access_token=s3cr3t-value` })
+    const receipts = (await agent.call('receipts')).text
+    assert.match(receipts, /page=2/)
+    assert.ok(!receipts.includes('s3cr3t-value') && !receipts.includes(consoleUrl.split('/k/')[1]), receipts)
+  })
+
+  it('can be read and pressed at phone width with the keyboard alone', async () => {
+    hits.length = 0
+    const page = await open('/danger')
+    const asked = await click(agent, page.view, 'Send')
+    const id = requestNumber(asked)
+    assert.ok(id, asked.text)
+    const browser = await chromium.launch({ executablePath: findBrowser(), args: ['--no-sandbox'] })
+    try {
+      const person = await browser.newPage({ viewport: { width: 390, height: 844 } })
+      await person.goto(consoleUrl)
+      await person.locator(`#yes-${id}`).waitFor()
+      const layout = await person.evaluate(() => ({
+        width: document.documentElement.scrollWidth,
+        buttons: [...document.querySelectorAll('button')].map(b => b.getBoundingClientRect()).map(r => ({ left: r.left, right: r.right, height: r.height })),
+      }))
+      assert.ok(layout.width <= 390, `no sideways scrolling: ${layout.width}`)
+      for (const b of layout.buttons) assert.ok(b.left >= 0 && b.right <= 390 && b.height >= 43.5, JSON.stringify(b))
+      if (process.env.ICARUS_SHOTS) {
+        await person.screenshot({ path: `${process.env.ICARUS_SHOTS}/console-phone.png`, fullPage: true })
+        await person.setViewportSize({ width: 1100, height: 900 })
+        await person.screenshot({ path: `${process.env.ICARUS_SHOTS}/console-wide.png`, fullPage: true })
+        await person.setViewportSize({ width: 390, height: 844 })
+      }
+      const tabTo = async wanted => {
+        for (let i = 0; i < 80; i += 1) {
+          await person.keyboard.press('Tab')
+          if (await person.evaluate(() => document.activeElement?.id) === wanted) return
+        }
+        assert.fail(`the keyboard never reaches ${wanted}`)
+      }
+      await tabTo(`yes-${id}`)
+      await person.keyboard.press('Enter')
+      for (let i = 0; i < 100 && store(s => s.approval(id).status) === 'pending'; i += 1) await sleep(50)
+      assert.ok(['granted', 'used'].includes(store(s => s.approval(id).status)))
+      await tabTo('stop')
+      await person.keyboard.press('Enter')
+      await person.getByRole('button', { name: 'Resume' }).waitFor()
+      await person.waitForFunction(() => document.activeElement?.id === 'stop')
+      await person.keyboard.press('Enter')
+      await person.getByRole('button', { name: 'Stop everything' }).waitFor()
+      assert.equal(store(s => s.stoppedSince()), null)
+    } finally { await browser.close() }
   })
 
   for (const way of ['the console', 'the terminal']) {

@@ -45,6 +45,7 @@ export function startServer({ env = {}, capabilities = {}, onElicit, command = [
       if (message.error) reject(new Error(message.error.message))
       else resolve(message.result)
     })
+    timer.unref()
     send({ jsonrpc: '2.0', id, method, params })
   })
   return {

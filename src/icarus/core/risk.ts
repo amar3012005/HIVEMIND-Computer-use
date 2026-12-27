@@ -26,7 +26,7 @@ const LABELS: Array<[Effect, RegExp]> = [
   ['sign_in', words('sign ?in', 'log ?in', 'sign ?up', 'register', 'create (?:an )?account', 'continue with \\p{L}+', 'sign in with \\p{L}+', 'anmelden', 'connexion', 'se connecter', 'iniciar sesión')],
 ]
 
-const CREDENTIAL_FIELD = words('password', 'passcode', 'passphrase', 'one[- ]time (?:code|password)', 'otp', 'verification code', 'security code', 'authentication code', '2fa', 'mfa', 'cvv', 'cvc', 'card number', 'iban', 'api key', 'secret(?: key)?', 'access token', 'recovery (?:code|phrase)', 'seed phrase', 'pin')
+export const CREDENTIAL_FIELD = words('password', 'passcode', 'passphrase', 'one[- ]time (?:code|password)', 'otp', 'verification code', 'security code', 'authentication code', '2fa', 'mfa', 'cvv', 'cvc', 'card number', 'iban', 'api key', 'secret(?: key)?', 'access token', 'recovery (?:code|phrase)', 'seed phrase', 'pin')
 const CONFIRMING = words('ok', 'okay', 'yes', 'confirm', 'continue', 'proceed', 'done', 'apply', 'i understand', 'ja', 'oui', 'sí')
 const MESSAGE_FIELD = words('message', 'reply', 'comment', 'post', 'tweet', 'chat', 'compose', 'what\'s happening', 'write something', 'nachricht')
 const MESSAGING = /(?:^|\.)(?:slack|discord|whatsapp|telegram|messenger|teams\.microsoft|chat\.google|mail\.google|outlook\.(?:live|office)|x|twitter|linkedin|facebook|instagram)(?:\.com|\.org)?$|^(?:messages|mail|slack|discord|whatsapp|telegram|signal|microsoft teams|outlook|thunderbird|imessage|messenger|zoom)$/i

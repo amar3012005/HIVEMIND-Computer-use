@@ -52,6 +52,12 @@ const pages = {
     response.end('quarterly numbers')
   },
   '/log': (request, response, url) => { log.push(url.searchParams.get('i')); response.writeHead(204); response.end() },
+  '/plain-secret': `<label>Password <input type="password" value="alpha-hidden-1"></label><label>Name <input value="shown-name"></label>`,
+  '/shadow-secret': `<p>Settings</p><div id="host"></div>
+    <script>document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '<label>API key <input value="bravo-hidden-2"></label>'</script>`,
+  '/framed-secret': `<p>Checkout</p><iframe srcdoc="<label>Card number <input value=&quot;charlie-hidden-3&quot;></label>"></iframe>`,
+  '/turns-secret': `<button onclick="f.type = 'password'">Hide it</button><label>Phrase <input id="f" value="delta-shown-4"></label>`,
+  '/remove': `<form action="/log"><label>Folder <input name="i" value="keep"></label><button>Delete everything</button></form>`,
 }
 
 describe('browser', { skip, concurrency: false }, () => {
@@ -186,6 +192,29 @@ describe('browser', { skip, concurrency: false }, () => {
     assert.equal(sent.isError, false, sent.text)
     const shown = await agent.call('wait_for', { window: window_(view), text: 'attached mine.txt saying hello upload' })
     assert.equal(shown.isError, false, shown.text)
+  })
+
+  it('never shows what a secret field holds: on the page, in a shadow root, in a frame', async () => {
+    for (const [page, secret] of [['/plain-secret', 'alpha-hidden-1'], ['/shadow-secret', 'bravo-hidden-2'], ['/framed-secret', 'charlie-hidden-3']]) {
+      const view = await open(page)
+      assert.match(view, /password .*value hidden/, view)
+      assert.ok(!view.includes(secret), view)
+    }
+    const before_ = await open('/turns-secret')
+    assert.match(before_, /delta-shown-4/)
+    const after_ = await act(before_, { do: 'click', ref: ref(before_, 'Hide it') })
+    const shown = await agent.call('observe', { window: window_(before_) })
+    assert.match(shown.text, /password "Phrase".*value hidden/, shown.text)
+    assert.ok(!shown.text.includes("delta-shown-4"), shown.text)
+  })
+
+  it('asks a person before Enter sends a form that deletes, though the look did not read the form', async () => {
+    log.length = 0
+    const view = await open('/remove')
+    const reply = await act(view, { do: 'press', ref: ref(view, 'textbox', 'Folder'), key: 'Enter' })
+    assert.equal(reply.isError, true, reply.text)
+    assert.match(reply.text, /needs a person/)
+    assert.deepEqual(log, [])
   })
 
   it('remembers its own sign-ins after a restart, in its own profile', async () => {

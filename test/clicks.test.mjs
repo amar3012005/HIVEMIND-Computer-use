@@ -56,7 +56,7 @@ const desktopSkip = skip || (process.platform === 'linux' && process.env.DISPLAY
 const NAMES = '(Apples|Pears|Plums|Figs|Dates|Limes|Melons|Grapes)'
 
 describe('clicks on a changing desktop window', { skip: desktopSkip }, () => {
-  it(`${CLICKS} clicks while it keeps changing, none on the wrong thing`, { timeout: 30 * 60_000 }, async () => {
+  it(`${CLICKS} clicks while it keeps changing, none on the wrong thing`, { timeout: 30 * 60_000 + CLICKS * 4000 }, async () => {
     await run({ ...desktop(600), clicks: CLICKS, landed: 0 })
   })
 
@@ -124,6 +124,7 @@ async function run({ env, open, clicks, landed }) {
       }
       assert.ok(rows.length >= 4, `the rows are listed:\n${view}`)
       const target = rows[Math.floor(Math.random() * rows.length)]
+      if (i && i % 100 === 0) process.stderr.write(`# ${i} of ${clicks}: ${tally.done} done, ${tally.refused} refused, ${tally.wrong.length} wrong\n`)
       hits = []
       const reply = await agent.call('act', { observation: observationId(view), actions: [{ do: 'click', ref: target.ref }] })
       for (let wait = 0; !hits.length && wait < (reply.isError ? 5 : 100); wait += 1) await new Promise(resolve => setTimeout(resolve, 10))

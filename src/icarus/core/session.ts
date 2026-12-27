@@ -12,9 +12,9 @@ import { errorText, IcarusError } from './errors.js'
 import { describe, findAgain, indexOf, RefBook } from './match.js'
 import { readRules, scopeName, scopeOf, verdict } from './policy.js'
 import { fence, renderChanges, renderFull, windowHeading, type Observation } from './render.js'
-import { judge, type Judgement } from './risk.js'
+import { CREDENTIAL_FIELD, judge, type Judgement } from './risk.js'
 import type { ActionRow, Store, TaskRow } from './store.js'
-import { clip, quote } from './text.js'
+import { clip, quote, safeUrl } from './text.js'
 import { ACTION_KINDS, type Action, type Element, type Machine, type Picture, type Snapshot, type WindowInfo } from './types.js'
 
 export const CONSOLE_MARK = 'ICARUS · console'
@@ -22,6 +22,7 @@ export const CONSOLE_MARK = 'ICARUS · console'
 const SYSTEM_PROMPTS = /^(?:securityagent|universalaccessauthwarn|usernotificationcenter|tccd|coreautha|loginwindow|polkit.*|gcr-prompter|pinentry.*)$/i
 const SETTLE_MS = 30
 const SETTLE_MORE_MS = 100
+const FIELD_ROLES = new Set(['textbox', 'searchbox', 'combobox', 'spinbutton'])
 const MAX_ACTIONS = 20
 const OPENS: ReadonlySet<string> = new Set(['click', 'press', 'check', 'uncheck', 'select'])
 const KEPT_OBSERVATIONS = 60
@@ -156,10 +157,17 @@ export class Session {
       throw new IcarusError('off_limits', 'That window is off limits: it is where a person approves steps or gives permissions.')
     }
     // Whatever a machine read, a secret's value goes no further than this.
+    const secrets: string[] = []
     for (const element of snapshot.elements) {
-      if (element.secret || element.role === 'password') {
+      if (element.secret || element.role === 'password' || (FIELD_ROLES.has(element.role) && CREDENTIAL_FIELD.test(element.name))) {
         element.secret = true
-        if (element.value) element.value = '•'
+        if (element.value && element.value !== '•') { secrets.push(element.value); element.value = '•' }
+      }
+    }
+    for (const secret of secrets.filter(s => s.length >= 4)) {
+      for (const element of snapshot.elements) {
+        if (element.name.includes(secret)) element.name = element.name.replaceAll(secret, '•')
+        if (element.value?.includes(secret)) element.value = element.value.replaceAll(secret, '•')
       }
     }
     return snapshot
@@ -254,7 +262,7 @@ export class Session {
     const refused = await this.gate(machine, destination, context)
     if (refused) return refused
 
-    const target = input.url ? `open ${clip(input.url, 200)}` : input.app ? `open the app ${clip(input.app, 60)}` : `open the file ${clip(input.file!, 200)}`
+    const target = input.url ? `open ${clip(safeUrl(input.url), 200)}` : input.app ? `open the app ${clip(input.app, 60)}` : `open the file ${clip(input.file!, 200)}`
     const task = this.openTask()
     const limit = task && this.overLimit(task)
     if (limit) return limit
@@ -452,7 +460,11 @@ export class Session {
       if (!match.ok) return refuse(match.reason, snapshot)
       at = match.index
       element = snapshot.elements[at]!
-      await machine.inspect?.(windowId, element, snapshot)
+      try {
+        await machine.inspect?.(windowId, element, snapshot)
+      } catch (error) {
+        return refuse(errorText(error), snapshot)
+      }
     }
     const judgement = judge(action, element, snapshot, at)
     const window = snapshot.window
@@ -506,7 +518,8 @@ export class Session {
 
     let after: Snapshot | null = null
     try {
-      await sleep(SETTLE_MS)
+      // The browser has already given the page its moment inside the step.
+      if (machine.kind !== 'browser') await sleep(SETTLE_MS)
       after = await this.look(machine, windowId)
       if (indexOf(after).signature() === index.signature() && action.do !== 'scroll') {
         await sleep(SETTLE_MORE_MS)
@@ -701,6 +714,9 @@ function resolve(href: string, base: string | undefined): string | undefined {
 export function checkUrl(url: string): void {
   let parsed: URL
   try { parsed = new URL(url) } catch { throw new IcarusError('bad_url', `${quote(url, 100)} is not a full address.`, 'Include https://.') }
+  if (/^(?:127\.\d+\.\d+\.\d+|localhost|\[::1\]|0\.0\.0\.0)$/.test(parsed.hostname) && /^\/k\/[\w-]{20,}\/?$/.test(parsed.pathname)) {
+    throw new IcarusError('bad_url', 'That is the console, which only a person uses.')
+  }
   if (!['http:', 'https:', 'file:', 'data:', 'about:'].includes(parsed.protocol)) {
     throw new IcarusError('bad_url', `Addresses that start with ${parsed.protocol} are not opened.`)
   }
@@ -734,7 +750,7 @@ function wording(action: Action, element: Element | undefined): string {
     case 'check': return `tick ${on}`
     case 'uncheck': return `untick ${on}`
     case 'scroll': return `scroll ${action.direction ?? 'down'}${element ? ` in ${on}` : ''}`
-    case 'navigate': return `open ${clip(action.url ?? '', 200)}`
+    case 'navigate': return `open ${clip(safeUrl(action.url ?? ''), 200)}`
     case 'back': return 'go back'
     case 'upload': return `upload ${clip(action.path ?? '', 200)} to ${on}`
   }
@@ -743,7 +759,7 @@ function wording(action: Action, element: Element | undefined): string {
 /** What the person reads before saying yes: the step, where, what would leave with it, and why they are asked. */
 function summary(action: Action, element: Element | undefined, snapshot: Snapshot, at: number, judgement: Judgement): string {
   const { window } = snapshot
-  const parts = [`${capital(wording(action, element))} in ${clip(window.app, 40)}${window.title ? `, window ${quote(window.title, 80)}` : ''}${window.url ? `, ${clip(window.url, 120)}` : ''}.`]
+  const parts = [`${capital(wording(action, element))} in ${clip(window.app, 40)}${window.title ? `, window ${quote(window.title, 80)}` : ''}${window.url ? `, ${clip(safeUrl(window.url), 120)}` : ''}.`]
   const secret = element?.secret || judgement.effect === 'credentials'
   if (action.text !== undefined) parts.push(secret ? 'The text is secret and not shown.' : `Text: ${quote(action.text, 300)}.`)
   if (action.value !== undefined) parts.push(secret ? 'The value is secret and not shown.' : `Value: ${quote(action.value, 200)}.`)

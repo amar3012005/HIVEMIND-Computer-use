@@ -76,7 +76,7 @@ function draw(s) {
   stop.className = s.stopped ? 'stopped' : ''
   $('stopnote').textContent = s.stopped ? 'Stopped at ' + new Date(s.stopped).toLocaleTimeString() + '. Nothing runs until you resume.' : 'Ends every task and refuses every waiting step. A step already being carried out finishes.'
 
-  $('allowed').replaceChildren(...(s.allowed.length ? [el('ul', { className: 'card' }, ...s.allowed.map(a => el('li', { className: 'row' }, el('span', null, a.name), button('Forget', 'no', () => act('/api/revoke', { scope: a.scope })))))] : [quiet('No app or site has been allowed.')]))
+  $('allowed').replaceChildren(...(s.allowed.length ? [el('ul', { className: 'card' }, ...s.allowed.map(a => el('li', { className: 'row' }, el('span', null, a.name), button('Forget', 'no', () => act('/api/revoke', { scope: a.scope }), 'forget-' + a.scope))))] : [quiet('No app or site has been allowed.')]))
   $('receipts').replaceChildren(s.receipts.length ? el('ul', { className: 'card mono' }, ...s.receipts.map(r => el('li', { className: r.state }, r.line))) : quiet('No steps yet.'))
 }
 
@@ -92,7 +92,13 @@ async function refresh() {
   }
 }
 
-$('stop').onclick = () => { $('stop').disabled = true; act(stopped ? '/api/resume' : '/api/stop', {}) }
+$('stop').onclick = () => {
+  const stop = $('stop')
+  const held = document.activeElement === stop
+  stop.disabled = true
+  // A disabled button drops the keyboard's place: give it back once the page is redrawn.
+  act(stopped ? '/api/resume' : '/api/stop', {}).then(() => { if (held) stop.focus() })
+}
 const loop = async () => { await refresh(); setTimeout(loop, 700) }
 loop()
 `

@@ -66,15 +66,34 @@ export function findBrowser(): string | null {
   return places.find(place => existsSync(place)) ?? null
 }
 
-/** Reads what the accessibility tree does not say about a field or a button. Runs in the page. */
-function facts(node: Node): FieldFacts {
+/**
+ * Reads what the accessibility tree does not say. Runs in the page. Given a
+ * field or a button it describes it; given nothing it answers whether this
+ * document has any field that holds a secret, which is one quick question
+ * instead of one per field.
+ */
+function probe(node: Node | null): FieldFacts | boolean {
+  const holdsSecret = (field: HTMLInputElement): boolean => {
+    if (!(field.tagName === 'INPUT' || field.tagName === 'TEXTAREA' || field.isContentEditable)) return false
+    if ((field.getAttribute('type') ?? '').toLowerCase() === 'password') return true
+    if (/one-time-code|password|cc-number|cc-csc|cc-exp/.test((field.getAttribute('autocomplete') ?? '').toLowerCase())) return true
+    const named = (field.getAttribute('aria-labelledby') ?? '').split(' ').map(id => (field.getRootNode() as Document).getElementById?.(id)?.textContent ?? '')
+    const label = [field.getAttribute('name'), field.id, field.getAttribute('aria-label'), field.getAttribute('placeholder'), field.getAttribute('title'),
+      ...[...(field.labels ?? [])].map(l => l.textContent), ...named].join(' ')
+    return /passw|passcode|one.?time|(^|[^a-z])otp([^a-z]|$)|verification.?code|cvv|cvc|card.?number|api.?key|secret|token/i.test(label)
+  }
+  if (!node) {
+    const within = (root: Document | ShadowRoot): boolean => {
+      for (const at of root.querySelectorAll<HTMLInputElement>('*')) {
+        if (holdsSecret(at) || (at.shadowRoot && within(at.shadowRoot))) return true
+      }
+      return false
+    }
+    return within(document)
+  }
   const el = node as HTMLInputElement
   const type = (el.getAttribute('type') ?? '').toLowerCase()
-  const autocomplete = (el.getAttribute('autocomplete') ?? '').toLowerCase()
-  const label = [el.getAttribute('name'), el.id, el.getAttribute('aria-label'), el.getAttribute('placeholder')].join(' ')
-  const editable = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable
-  const secret = editable && (type === 'password' || /one-time-code|password|cc-number|cc-csc|cc-exp/.test(autocomplete) ||
-    /passw|passcode|one.?time|(^|[^a-z])otp([^a-z]|$)|verification.?code|cvv|cvc|card.?number|api.?key|secret|token/i.test(label))
+  const secret = holdsSecret(el)
   const form = el.form ?? el.closest?.('form') ?? null
   const submits = !!form && ((el.tagName === 'BUTTON' && (type === '' || type === 'submit')) || (el.tagName === 'INPUT' && (type === 'submit' || type === 'image')))
   let about: FieldFacts['form']
@@ -362,6 +381,18 @@ export class BrowserMachine implements Machine {
     return state
   }
 
+  /** Whether any part of the page holds a secret. A part that cannot say counts as one that does. */
+  private async holdsSecrets(page: Page): Promise<boolean> {
+    let timer: NodeJS.Timeout | undefined
+    const late = new Promise<boolean>(done => { timer = setTimeout(done, 1000, true) })
+    const asked = Promise.all(page.frames().map(frame => frame.evaluate(probe, null).then(Boolean, () => !frame.isDetached())))
+    try {
+      return await Promise.race([asked.then(answers => answers.includes(true)), late])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
   private async info(state: PageState): Promise<WindowInfo> {
     const title = await Promise.race([state.page.title().catch(() => ''), sleep(1000).then(() => '')])
     return { id: state.id, app: 'browser', title, url: state.page.url() }
@@ -390,14 +421,18 @@ export class BrowserMachine implements Machine {
 
   async snapshot(windowId: string): Promise<Snapshot> {
     const state = this.state(windowId)
+    // Asked before and after reading: a field that turns into a password field in between still counts.
+    const before = await this.holdsSecrets(state.page)
     const tree = await this.tree(state)
     state.raw = new Map()
     const elements = parse(tree, state.raw)
 
-    // Fields need a second look: which of them hold a secret, and what their form sends.
+    // Only a page with a secret on it needs each field examined, which costs about a millisecond a field.
+    // What a form sends is read when a step is about to be taken, in inspect.
+    const secretive = await this.holdsSecrets(state.page) || before
     const secrets: string[] = []
-    await Promise.all(elements.filter(e => e.handle && FIELDS.has(e.role)).map(async element => {
-      const found = await state.page.locator(`aria-ref=${element.handle}`).evaluate(facts, undefined, { timeout: 1000 }).catch(() => null)
+    await Promise.all(elements.filter(e => secretive && e.handle && FIELDS.has(e.role)).map(async element => {
+      const found = await this.facts(state, element)
       if (found?.form) element.form = found.form
       // A field that could not be examined is treated as secret.
       if (!found || found.secret) {
@@ -422,8 +457,16 @@ export class BrowserMachine implements Machine {
   async inspect(windowId: string, element: Element): Promise<void> {
     const state = this.state(windowId)
     if (!element.handle || element.form) return
-    const found = await state.page.locator(`aria-ref=${element.handle}`).evaluate(facts, undefined, { timeout: 1000 }).catch(() => null)
-    if (found?.form) element.form = { ...found.form, ...(found.submits ? { submit: element.name } : {}) }
+    const found = await this.facts(state, element)
+    if (!found) throw new IcarusError('changed', `The ${element.role} ${JSON.stringify(element.name.slice(0, 60))} could not be examined. Nothing was done.`, 'Look at the window again.')
+    // A field that has turned secret since it was looked at is judged as one.
+    if (found.secret) { element.secret = true; element.role = 'password'; element.value = element.value ? '•' : '' }
+    if (found.form) element.form = { ...found.form, ...(found.submits ? { submit: element.name } : {}) }
+  }
+
+  private async facts(state: PageState, element: Element): Promise<FieldFacts | null> {
+    const found = await state.page.locator(`aria-ref=${element.handle}`).evaluate(probe, undefined, { timeout: 1000 }).catch(() => null)
+    return found as FieldFacts | null
   }
 
   private async hold(state: PageState, element: Element): Promise<ElementHandle<Node>> {

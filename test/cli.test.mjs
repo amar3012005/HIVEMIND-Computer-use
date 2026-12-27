@@ -1,10 +1,11 @@
 // The command itself: what a person gets from it and what an agent sees first.
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { statSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { describe, it } from 'node:test'
 import { promisify } from 'node:util'
+import { findBrowser } from '../dist/machines/browser.js'
 import { CLI, startServer, tempHome } from './helpers.mjs'
 
 const run = promisify(execFile)
@@ -73,6 +74,20 @@ describe('one command', () => {
       assert.equal(typeof report.ready, 'boolean')
       assert.equal(json.code, report.ready ? 0 : 1)
       for (const check of report.checks) assert.ok(check.detail, `${check.name} has a detail`)
+    } finally { home.remove() }
+  })
+
+  it('runs the benchmark and says what it measured, on which machine', { skip: findBrowser() ? false : 'no browser installed', timeout: 120_000 }, async () => {
+    const home = tempHome()
+    const out = path.join(home.dir, 'bench.json')
+    try {
+      // Timings are not judged here: a loaded test machine says nothing about them.
+      const ran = await run(process.execPath, [CLI, 'bench', '--runs', '5', '--clicks', '5', '--out', out], { timeout: 100_000 }).catch(error => error)
+      assert.match(ran.stdout, /Machine: .*cores/, ran.stderr)
+      const result = JSON.parse(readFileSync(out, 'utf8'))
+      assert.equal(result.clicks.tried, 5)
+      assert.equal(result.clicks.wrong, 0)
+      assert.ok(result.rows.some(row => row.name === 'Look at a page with 600 controls' && row.detail.median > 0))
     } finally { home.remove() }
   })
 
