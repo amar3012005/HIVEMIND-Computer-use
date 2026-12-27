@@ -24,6 +24,8 @@ claude plugin marketplace add amar3012005/HIVEMIND-Computer-use
 claude plugin install icarus-computer-use@icarus
 ```
 
+To go back to an earlier version, run its `install`, which pins your agents to it: `npx -y icarus-computer-use@0.1.0 install`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+
 Any other MCP client: run `npx -y icarus-computer-use` as a stdio server.
 
 From a copy of this repository:

@@ -1,6 +1,5 @@
 {
   "name": "icarus-computer-use",
-  "private": true,
   "version": "0.1.0",
   "type": "module",
   "engines": {
@@ -53,7 +52,8 @@
     "LICENSE",
     "NOTICE",
     "THIRD_PARTY.md",
-    "SECURITY.md"
+    "SECURITY.md",
+    "CHANGELOG.md"
   ],
   "dependencies": {
     "@e2b/desktop": "2.5.1",
