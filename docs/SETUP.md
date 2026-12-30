@@ -16,7 +16,7 @@ npm test
 Set `E2B_API_KEY` in your shell. `.env.example` lists configuration names but is not automatically loaded. Existing E2B accounts may already have template `hm-computer-operator-canary-v5`. Otherwise build it once:
 
 ```sh
-npm run build:dom-template
+node src/build-dom-template.mjs
 ```
 
 Template build uses E2B and may incur usage. Set `E2B_TEMPLATE_NAME` to the resulting template name if different. It packages the browser worker; local `npm test` does not require E2B.
@@ -40,7 +40,7 @@ In a second terminal, set the **same** token securely, then:
 ```sh
 export HIVEMIND_COMPUTER_POOL_URL=http://127.0.0.1:8789
 export HIVEMIND_COMPUTER_POOL_ORGANIZATION_ID=local-canary
-npm run pool-client-canary
+node src/run-pool-client-canary.mjs
 ```
 
 Canary creates a real E2B desktop, reads IANA's heading, independently fetches the same public page, checks both results, and releases the desktop. Preserve its printed run ID and evidence receipt, not any token or stream URL. Stop host server with Ctrl-C; wait for its shutdown before reusing port. `HIVEMIND_COMPUTER_POOL_STATE_DIR` defaults to ignored `pool-state/`. Use separate state directories for separate local pool processes.
@@ -58,7 +58,7 @@ Point client at `http://127.0.0.1:8792`. To stop, use `docker compose -f docker-
 ## Troubleshooting
 
 - `E2B_API_KEY is required`: export it into server environment; `.env.example` alone has no values.
-- Template not found: run `npm run build:dom-template` under same E2B account or set `E2B_TEMPLATE_NAME`.
+- Template not found: run `node src/build-dom-template.mjs` under same E2B account or set `E2B_TEMPLATE_NAME`.
 - Connection refused: confirm pool process, URL/port, and loopback binding. `curl http://127.0.0.1:8789/healthz` checks listener only, not E2B readiness.
 - 401: client and server tokens must match. 403 when submitting: the organization header must match `organization_id` in the body. 404 for a run you know exists: the organization header must match the run.
 - Port occupied: change `HIVEMIND_COMPUTER_POOL_PORT` on host or `HIVEMIND_COMPUTER_POOL_HOST_PORT` in Compose and update client URL.

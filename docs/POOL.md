@@ -15,7 +15,7 @@ This repository is a local evaluation package. It is not a production deployment
 
 ## Local quick start
 
-Requires Node 22.13 or newer, an E2B API key, and the E2B template named `hm-computer-operator-canary-v5`. Build the template once with `npm run build:dom-template` if your E2B account does not have it.
+Requires Node 22.13 or newer, an E2B API key, and the E2B template named `hm-computer-operator-canary-v5`. Build the template once with `node src/build-dom-template.mjs` if your E2B account does not have it.
 
 ```sh
 npm ci
@@ -33,7 +33,7 @@ In another terminal, provide the **same** local control token:
 export HIVEMIND_COMPUTER_POOL_CONTROL_TOKEN='same-local-token'
 export HIVEMIND_COMPUTER_POOL_URL=http://127.0.0.1:8789
 export HIVEMIND_COMPUTER_POOL_ORGANIZATION_ID=local-canary
-npm run pool-client-canary
+node src/run-pool-client-canary.mjs
 ```
 
 The client canary creates a real, short-lived E2B desktop; visits IANA's public reserved-domains page; reads its visible heading; verifies it through a separate HTTPS request; prints status events and a durable evidence receipt; then releases the desktop. See [setup](SETUP.md) for port conflicts, Docker, and template build details.
