@@ -2,7 +2,7 @@
 
 Safe, fast hands for any AI agent: one command lets it see and use a Mac, a Linux desktop, a browser, another computer over SSH or a cloud desktop, with a person in charge.
 
-The agent reads a window as text, acts on the exact elements it saw, and proves the result on the screen. Sending, deleting, paying, publishing and signing in wait for you.
+The agent reads a window as text, acts on the exact elements it saw, and proves the result on the screen. A step it recognises as sending, deleting, paying, publishing or signing in waits for you; [SECURITY.md](SECURITY.md) says what it cannot recognise.
 
 Open source under [Apache-2.0](LICENSE), from SINGULANCE. No telemetry.
 
@@ -17,7 +17,7 @@ npx -y icarus-computer-use@0.1.0 doctor
 
 `install` adds the server to the agents it finds: Claude Code, Codex, Cursor and Gemini CLI. Restart the agent afterwards. `doctor` says what works on this computer and how to fix what does not. Any other MCP client: run `npx -y icarus-computer-use@0.1.0` as a stdio server.
 
-The Claude Code plugin uses the installed command: run `npm install -g icarus-computer-use@0.1.0` first. Another computer over SSH needs only Node.js 22.13 or newer: ICARUS installed from npm fetches its own version there with `npx`.
+The Claude Code plugin uses the installed command: run `npm install -g icarus-computer-use@0.1.0` first. Another computer over SSH needs Node.js 22.13 or newer and, the first time, access to npm: ICARUS installed from npm fetches its own version there with `npx`.
 
 ### Undo or roll back
 
@@ -42,7 +42,7 @@ Ask your agent:
 
 > Using ICARUS computer-use, open https://example.com in its browser and tell me the heading.
 
-The first use of any app or site asks you, looking included. Your agent asks, or the ICARUS console opens in your browser. Allow `example.com` and the agent answers "Example Domain". If no window can open (a server, an SSH login), run `npx -y icarus-computer-use@0.1.0 console` there and open the address it prints.
+The first use of any app or site asks you, looking included. Your agent asks, or the ICARUS console opens in your browser. Allow `example.com` and the agent answers "Example Domain". If no window can open (a server, an SSH login), run `npx -y icarus-computer-use@0.1.0 console` there and open the address it prints in a browser on that machine; from your own computer, first forward its port over SSH (`ssh -L PORT:127.0.0.1:PORT user@server`, with the port from the address).
 
 ## What it can use
 
@@ -71,7 +71,7 @@ The descriptions cost a model about 1,500 tokens. For a model without MCP, `tool
 
 ## You stay in charge
 
-- **Approvals.** A step that sends, publishes, deletes, pays, signs in, types a password or presses something unlabelled waits for your yes. A yes covers that one step once. No answer means no.
+- **Approvals.** A step that ICARUS recognises, or the agent declares, as one that sends, publishes, deletes, pays, signs in, types a password or presses something unlabelled waits for your yes. A yes covers that one step once. No answer means no. [SECURITY.md](SECURITY.md) says what gets past this.
 - **Rules.** `allow site:example.com`, `deny app:terminal`, `rules`. A site rule covers its subdomains. A rules file that cannot be read refuses everything.
 - **Stop.** `stop` ends all work at once; `resume` allows it again. The console has the same button.
 - **Record.** `receipts` shows each step, whether it happened and who approved it. It is kept 14 days on your computer, readable by you only.

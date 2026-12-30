@@ -6,7 +6,7 @@ First release of ICARUS computer-use.
 
 - Six tools over MCP: look at a window as text, act on what was seen, prove the result.
 - Desktop apps on macOS and Linux, a separate browser, other computers over SSH, E2B cloud desktops.
-- Approvals for steps that send, publish, delete, pay or sign in; rules per app and site; stop; a record of every step.
+- Approvals for steps recognised or declared as sending, publishing, deleting, paying or signing in (limits in SECURITY.md); rules per app and site; stop; a record of every step.
 - One command adds it to Claude Code, Codex, Cursor and Gemini CLI; a Claude Code plugin.
 - Tool descriptions in OpenAI, Anthropic and Gemini shapes.
 - Speed and task measurements you can run yourself.
