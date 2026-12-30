@@ -1,6 +1,7 @@
 name: release
 
-# Publishing a GitHub release puts that version on npm, built here, with its origin recorded.
+# Publishing a GitHub release stages that version on npm, built here, with its origin recorded.
+# It goes live only when a maintainer approves it on npm with 2FA.
 on:
   release:
     types: [published]
@@ -19,12 +20,14 @@ jobs:
         with:
           node-version: '24'
           registry-url: https://registry.npmjs.org
+      - name: npm with staged publishing
+        run: npm install -g npm@^11.15
       - run: npm ci
       - run: npm test
       - name: The release is the version in package.json
         run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
-      - name: Publish
+      - name: Stage for approval
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           CHANNEL: ${{ github.event.release.prerelease && 'next' || 'latest' }}
-        run: npm publish --provenance --access public --tag "$CHANNEL"
+        run: npm stage publish --provenance --access public --tag "$CHANNEL"
