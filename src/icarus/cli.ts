@@ -118,13 +118,13 @@ export async function main(argv: string[]): Promise<number> {
       return -1
     case 'install':
     case 'uninstall': {
-      const { AGENTS, install, uninstall, found, outcomeText } = await import('./install.js')
+      const { AGENTS, entry, install, uninstall, found, outcomeText } = await import('./install.js')
       const named = values.agent?.split(',').map(a => a.trim().toLowerCase()).filter(Boolean)
       const unknown = named?.find(a => !(AGENTS as readonly string[]).includes(a))
       if (unknown) throw new Error(`Unknown agent "${unknown}". Choose from: ${AGENTS.join(', ')}.`)
       const agents = named as import('./install.js').AgentName[] | undefined
       if (command === 'install' && !(agents ?? found()).length) {
-        console.log('No agent found here (Claude Code, Codex, Cursor or Gemini CLI). Any other MCP client can start it with: npx -y icarus-computer-use')
+        console.log('No agent found here (Claude Code, Codex, Cursor or Gemini CLI). Any other MCP client can start it with:', [entry().command, ...entry().args].join(' '))
         return 1
       }
       const outcomes = command === 'install' ? install(agents) : uninstall(agents)

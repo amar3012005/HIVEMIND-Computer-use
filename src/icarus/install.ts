@@ -9,7 +9,7 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { home } from './core/paths.js'
-import { VERSION } from './version.js'
+import { FROM_PACKAGE, VERSION } from './version.js'
 
 export const NAME = 'icarus-computer-use'
 export const AGENTS = ['claude', 'codex', 'cursor', 'gemini'] as const
@@ -23,7 +23,7 @@ export interface Outcome { agent: AgentName; state: 'added' | 'updated' | 'uncha
 /** From the published package an agent starts it through npx; from a checkout it starts these very files. */
 export function entry(): Entry {
   const cli = fileURLToPath(new URL('./cli.js', import.meta.url))
-  return cli.split(path.sep).includes('node_modules') ? { command: 'npx', args: ['-y', `${NAME}@${VERSION}`] } : { command: process.execPath, args: [cli] }
+  return FROM_PACKAGE ? { command: 'npx', args: ['-y', `${NAME}@${VERSION}`] } : { command: process.execPath, args: [cli] }
 }
 
 const userHome = (): string => process.env.HOME || homedir()

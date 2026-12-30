@@ -189,7 +189,8 @@ export class RemoteMachine implements Machine {
       if (response.error) waiting.reject(new IcarusError(response.error.code, response.error.message, response.error.fix))
       else waiting.resolve(response.result)
     }, () => this.drop(link, 'it sent more than can be read'))
-    connection.input.on('error', () => this.drop(link, 'the connection broke'))
+    // Writing to a far end that has just exited fails before it says why: give the reason a moment to arrive.
+    connection.input.on('error', () => setTimeout(() => this.drop(link, 'the connection broke'), 1000).unref())
     void connection.ended.then(why => this.drop(link, why))
     try {
       await this.request(link, 'hello', {})

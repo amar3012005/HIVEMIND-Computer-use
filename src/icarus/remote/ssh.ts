@@ -4,7 +4,7 @@ import { PassThrough } from 'node:stream'
 import { IcarusError } from '../core/errors.js'
 import type { Computer } from '../core/computers.js'
 import { RemoteMachine, type Connection, type RemoteOptions } from './client.js'
-import { MARKER, NO_NODE } from './protocol.js'
+import { MARKER, missing } from './protocol.js'
 import { agentScript } from './shell.js'
 
 /** Logging in has to work within this; installing on the other side may take longer. */
@@ -50,7 +50,7 @@ export function connectSsh(computer: Computer, loginMs = LOGIN_MS): Promise<Conn
     child.stdout.setEncoding('utf8')
     child.stdout.on('data', (chunk: string) => {
       if (connected) {
-        if (chunk.includes(NO_NODE)) errors += `\nNode.js 22.13 or newer is needed on ${computer.name}`
+        errors += missing(chunk, computer.name)
         output.write(chunk)
         return
       }
@@ -60,7 +60,7 @@ export function connectSsh(computer: Computer, loginMs = LOGIN_MS): Promise<Conn
       connected = true
       clearTimeout(timer)
       const rest = early.slice(at + MARKER.length + 1)
-      if (rest.includes(NO_NODE)) errors += `\nNode.js 22.13 or newer is needed on ${computer.name}`
+      errors += missing(rest, computer.name)
       if (rest) output.write(rest)
       resolve({
         input: child.stdin,

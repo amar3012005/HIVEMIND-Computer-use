@@ -4,7 +4,7 @@ ICARUS computer-use lets an AI agent control a computer. Please tell us when a s
 
 ## Reporting a problem
 
-Use **Report a vulnerability** on the [Security tab](https://github.com/amar3012005/HIVEMIND-Computer-use/security/advisories/new) of this repository. It is private.
+Use **Report a vulnerability** on the [Security tab](https://github.com/singulancelabs/HIVEMIND-Computer-use/security/advisories/new) of this repository. It is private.
 
 If that is not available, open an issue that only asks for a private way to reach us, with no details.
 

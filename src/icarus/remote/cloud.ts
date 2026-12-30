@@ -6,7 +6,7 @@
 import { PassThrough, Writable } from 'node:stream'
 import { IcarusError } from '../core/errors.js'
 import { RemoteMachine, type Connection, type RemoteOptions } from './client.js'
-import { MARKER } from './protocol.js'
+import { MARKER, missing } from './protocol.js'
 import { agentScript } from './shell.js'
 
 /** The part of an E2B desktop that is used. A test puts its own in this place. */
@@ -73,7 +73,7 @@ export async function connectCloud(create: CreateSandbox, env: NodeJS.ProcessEnv
   try {
     const run = await sandbox.commands.run(agentScript({ command: env.ICARUS_REMOTE_COMMAND, prepare: ENSURE_NODE }), {
       background: true, stdin: true, timeoutMs: 0, envs: { DISPLAY: ':0' },
-      onStdout: data => { output.write(data.replace(`${MARKER}\n`, '')) },
+      onStdout: data => { errors += missing(data, 'the cloud desktop'); output.write(data.replace(`${MARKER}\n`, '')) },
       onStderr: data => { errors = (errors + data).slice(-600) },
     })
     void run.wait().then(() => ended(`the far end stopped. ${errors.trim()}`), () => ended(`the far end stopped. ${errors.trim()}`))
