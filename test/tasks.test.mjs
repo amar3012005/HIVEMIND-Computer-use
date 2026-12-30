@@ -75,7 +75,7 @@ main().catch(error => { process.stderr.write(String(error.stack)); process.exit(
 `)
     chmodSync(path.join(bin.dir, 'claude'), 0o755)
     const out = path.join(home.dir, 'tasks.json')
-    const failed = await run(process.execPath, [CLI, 'bench', '--tasks', '--only', 'reveal,contact,todos', '--out', out], { env: { ...process.env, PATH: bin.dir }, timeout: 120_000 }).then(() => null, error => error)
+    const failed = await run(process.execPath, [CLI, 'bench', '--tasks', '--only', 'reveal,contact,todos', '--out', out], { env: { ...process.env, PATH: `${bin.dir}${path.delimiter}${process.env.PATH}` }, timeout: 120_000 }).then(() => null, error => error)
     assert.equal(failed?.code, 1, 'two of three failing is a failed run')
     const saved = JSON.parse(readFileSync(out, 'utf8'))
     const by = Object.fromEntries(saved.outcomes.map(o => [o.id, o]))
