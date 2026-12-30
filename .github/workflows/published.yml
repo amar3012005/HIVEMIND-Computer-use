@@ -1,6 +1,7 @@
 name: published package
 
-# Installs a published version from npm on a clean Linux runner and uses it.
+# Installs a published version from npm on a clean Linux runner and tries it in a browser.
+# The runner has no desktop, so `doctor` may report one as missing; `bench` is what must pass.
 on:
   workflow_dispatch:
     inputs:

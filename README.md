@@ -17,11 +17,11 @@ npx -y icarus-computer-use@0.1.0 doctor
 
 `install` adds the server to the agents it finds: Claude Code, Codex, Cursor and Gemini CLI. Restart the agent afterwards. `doctor` says what works on this computer and how to fix what does not. Any other MCP client: run `npx -y icarus-computer-use@0.1.0` as a stdio server.
 
-The Claude Code plugin and another computer over SSH use the installed command: run `npm install -g icarus-computer-use@0.1.0` there.
+The Claude Code plugin uses the installed command: run `npm install -g icarus-computer-use@0.1.0` first. Another computer over SSH needs only Node.js 22.13 or newer: ICARUS installed from npm fetches its own version there with `npx`.
 
 ### Undo or roll back
 
-`npx -y icarus-computer-use@0.1.0 uninstall` takes it out of your agents; after a global install, also run `npm uninstall -g icarus-computer-use`. To go back to an earlier release, uninstall, then run `install` with that version in place of `0.1.0`. `0.1.0` is the first release, so there is nothing earlier to go back to.
+`npx -y icarus-computer-use@0.1.0 uninstall` takes it out of your agents; after a global install, also run `npm uninstall -g icarus-computer-use`. To go back to an earlier release, uninstall, then run `install` with that version in place of `0.1.0`. `0.1.0` is the first stable release, so there is no earlier stable one to go back to.
 
 ### From a copy
 
@@ -32,7 +32,7 @@ npm ci
 node dist/cli.js install
 ```
 
-In a copy, write `node dist/cli.js` wherever this page says `npx -y icarus-computer-use`. For another computer, run `npm link` in a copy there, or set `ICARUS_REMOTE_COMMAND` to how it starts there (for example `node /full/path/dist/cli.js agent`).
+In a copy, write `node dist/cli.js` wherever this page says `npx -y icarus-computer-use@0.1.0`. For another computer, run `npm link` in a copy there, or set `ICARUS_REMOTE_COMMAND` to how it starts there (for example `node /full/path/dist/cli.js agent`).
 
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
@@ -42,7 +42,7 @@ Ask your agent:
 
 > Using ICARUS computer-use, open https://example.com in its browser and tell me the heading.
 
-The first use of any app or site asks you, looking included. Your agent asks, or the ICARUS console opens in your browser. Allow `example.com` and the agent answers "Example Domain". If no window can open (a server, an SSH login), run `node dist/cli.js console` there and open the address it prints.
+The first use of any app or site asks you, looking included. Your agent asks, or the ICARUS console opens in your browser. Allow `example.com` and the agent answers "Example Domain". If no window can open (a server, an SSH login), run `npx -y icarus-computer-use@0.1.0 console` there and open the address it prints.
 
 ## What it can use
 
@@ -98,7 +98,7 @@ Measured on an Apple M5 Max (18 cores) with Google Chrome, two runs, on 27 Decem
 | Wrong clicks on a page that keeps changing | 0 of 100 in each run (the rest refused) |
 | 20 small web tasks done by Claude Code (Sonnet), three runs | 19 or 20 finished and proven; 8 to 15 seconds each in the recorded run |
 
-In the two runs that missed one, a step waited for a person's approval with nobody there to give it, and nothing was pressed. These are pages served on the same computer; real sites add their own loading time. Measure yours with `node dist/cli.js bench`; `bench --tasks` uses your Claude plan.
+In the two runs that missed one, a step waited for a person's approval with nobody there to give it, and nothing was pressed. These are pages served on the same computer; real sites add their own loading time. Measure yours with `npx -y icarus-computer-use@0.1.0 bench`; `bench --tasks` uses your Claude plan.
 
 ## Settings
 
@@ -117,7 +117,7 @@ In the two runs that missed one, a step waited for a person's approval with nobo
 | `ICARUS_CLOUD_MINUTES` | Life of a cloud desktop, 5 to 60 | 30 |
 | `ICARUS_E2B_TEMPLATE` | E2B template for the cloud desktop | E2B's desktop |
 
-`node dist/cli.js --help` lists every command.
+`npx -y icarus-computer-use@0.1.0 --help` lists every command.
 
 ## The E2B pool service
 

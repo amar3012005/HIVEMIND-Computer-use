@@ -18,6 +18,6 @@ First release of ICARUS computer-use.
 - Desktop apps on a Mac need an unlocked screen.
 - E2B cloud desktops were tested with stand-ins only, not on E2B itself.
 - With nobody there to approve, a task can stop at a step the agent itself marks as needing a person. This happened to one of 20 small test tasks in two of three runs.
-- An element replaced by an identical one (same label, same place) is treated as the same element and clicked.
+- An element replaced by an identical one (same label, same place) may be treated as the same element and clicked.
 - This is the first release: to undo it, uninstall (see the README).
 - See [SECURITY.md](SECURITY.md) for what the safeguards do not cover.
