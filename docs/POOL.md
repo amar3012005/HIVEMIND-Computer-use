@@ -15,6 +15,8 @@ This repository is a local evaluation package. It is not a production deployment
 
 ## Local quick start
 
+Run these from a clone of the repository (`git clone https://github.com/singulancelabs/HIVEMIND-Computer-use.git`): the npm package leaves out the template builder and the canary scripts.
+
 Requires Node 22.13 or newer, an E2B API key, and the E2B template named `hm-computer-operator-canary-v5`. Build the template once with `node src/build-dom-template.mjs` if your E2B account does not have it.
 
 ```sh
