@@ -1,6 +1,6 @@
 {
   "name": "icarus-computer-use",
-  "version": "0.1.0",
+  "version": "0.1.0-rc.1",
   "type": "module",
   "engines": {
     "node": ">=22.13"
@@ -30,10 +30,10 @@
   "author": "SINGULANCE",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/amar3012005/HIVEMIND-Computer-use.git"
+    "url": "git+https://github.com/singulancelabs/HIVEMIND-Computer-use.git"
   },
-  "homepage": "https://github.com/amar3012005/HIVEMIND-Computer-use#readme",
-  "bugs": "https://github.com/amar3012005/HIVEMIND-Computer-use/issues",
+  "homepage": "https://github.com/singulancelabs/HIVEMIND-Computer-use#readme",
+  "bugs": "https://github.com/singulancelabs/HIVEMIND-Computer-use/issues",
   "keywords": [
     "computer-use",
     "desktop",

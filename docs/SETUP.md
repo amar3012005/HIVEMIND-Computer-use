@@ -7,7 +7,7 @@
 - Outbound access to E2B and the read-only canary site.
 
 ```sh
-git clone https://github.com/amar3012005/HIVEMIND-Computer-use.git
+git clone https://github.com/singulancelabs/HIVEMIND-Computer-use.git
 cd HIVEMIND-Computer-use
 npm ci
 npm test

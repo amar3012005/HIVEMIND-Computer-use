@@ -13,7 +13,7 @@ Open source under [Apache-2.0](LICENSE), from SINGULANCE. No telemetry.
 You need [Node.js](https://nodejs.org) 22.13 or newer, git, and macOS or Linux.
 
 ```sh
-git clone https://github.com/amar3012005/HIVEMIND-Computer-use.git
+git clone https://github.com/singulancelabs/HIVEMIND-Computer-use.git
 cd HIVEMIND-Computer-use
 npm ci
 node dist/cli.js install
