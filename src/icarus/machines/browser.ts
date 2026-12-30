@@ -532,7 +532,7 @@ export class BrowserMachine implements Machine {
     // The element is taken hold of here and kept for the step itself, so that it is looked up once.
     await this.ready?.node.dispose().catch(() => {})
     this.ready = undefined
-    const node = await state.page.locator(`aria-ref=${element.handle}`).elementHandle({ timeout: 800 }).catch(() => null) as ElementHandle<Node> | null
+    const node = await state.page.locator(`aria-ref=${element.handle}`).elementHandle({ timeout: ACTION_TIMEOUT }).catch(() => null) as ElementHandle<Node> | null
     if (node) this.ready = { element, node }
     const found = node ? await node.evaluate(probe).then(f => f as unknown as FieldFacts | null, () => null) : null
     if (!found) throw new IcarusError('changed', `The ${element.role} ${JSON.stringify(element.name.slice(0, 60))} could not be examined. Nothing was done.`, 'Look at the window again.')
@@ -552,7 +552,7 @@ export class BrowserMachine implements Machine {
       this.ready = undefined
       return ready.node
     }
-    const handle = await state.page.locator(`aria-ref=${element.handle}`).elementHandle({ timeout: 800 }).catch(() => null)
+    const handle = await state.page.locator(`aria-ref=${element.handle}`).elementHandle({ timeout: ACTION_TIMEOUT }).catch(() => null)
     if (!handle) throw new IcarusError('gone', `The ${element.role} ${JSON.stringify(element.name.slice(0, 60))} is no longer there.`, 'Look at the window again.')
     return handle as ElementHandle<Node>
   }
