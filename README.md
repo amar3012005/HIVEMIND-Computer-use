@@ -21,7 +21,7 @@ The Claude Code plugin uses the installed command: run `npm install -g icarus-co
 
 ### Undo or roll back
 
-`npx -y icarus-computer-use@0.1.0 uninstall` takes it out of your agents; after a global install, also run `npm uninstall -g icarus-computer-use`. To go back to an earlier release, uninstall, then run `install` with that version in place of `0.1.0`. `0.1.0` is the first stable release, so there is no earlier stable one to go back to.
+`npx -y icarus-computer-use@0.1.0 uninstall` takes out what `install` added to your agents. It does not touch the Claude Code plugin or a global install: remove the plugin in Claude Code under `/plugin`, and run `npm uninstall -g icarus-computer-use`. To go back to an earlier release, uninstall, then run `install` with that version in place of `0.1.0`; for the plugin, also install that version with `npm install -g`. `0.1.0` is the first stable release, so there is no earlier stable one to go back to.
 
 ### From a copy
 
