@@ -18,7 +18,7 @@
 - `src/computer-run-store.mjs`: run records in SQLite; one controller process only.
 - `src/run-pool-server.mjs`: local server and E2B executor.
 - `src/e2b-operator-factory.mjs`, `src/operator/`: desktop worker, DOM-first observe/decide/act, authority gates, optional Jev adapter.
-- `template/`, `src/build-dom-template.mjs`: E2B image inputs.
+- `template/`, `src/build-dom-template.mjs` (in the repository, not in the npm package): E2B image inputs.
 - `test/`: offline contract/regression tests.
 
 AgentScope is a consumer, not a required runtime dependency. Other agents can use HTTP or `ComputerPoolClient` with same bounded contract.
@@ -32,7 +32,7 @@ E2B_API_KEY=placeholder HIVEMIND_COMPUTER_POOL_CONTROL_TOKEN=placeholder \
   docker compose -f docker-compose.pool.local.yml config --quiet
 ```
 
-Unit tests do not provision E2B. For changes to E2B provisioning, browser execution, or lease lifecycle, run `npm run pool-client-canary` against an isolated local pool. Record source SHA, `computer_run_id`, status, observed fact, independent verification, and evidence path. Omit keys, bearer tokens, sandbox access URLs, and personal data. Existing historical record: `evidence/2026-09-25-local-iana-pool-canary.md`.
+Unit tests do not provision E2B. For changes to E2B provisioning, browser execution, or lease lifecycle, run `node src/run-pool-client-canary.mjs` against an isolated local pool. Record source SHA, `computer_run_id`, status, observed fact, independent verification, and evidence path. Omit keys, bearer tokens, sandbox access URLs, and personal data. Existing historical record: `evidence/2026-09-25-local-iana-pool-canary.md`.
 
 ## Limits before production
 
