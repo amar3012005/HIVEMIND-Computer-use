@@ -1,0 +1,33 @@
+name: published package
+
+# Installs a published version from npm on a clean Linux runner and uses it.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version on npm
+        required: true
+  pull_request:
+    paths: ['.github/workflows/published.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Install from npm into an empty folder and use it
+        env:
+          VERSION: ${{ inputs.version || '0.1.0-rc.1' }}
+          ICARUS_HEADLESS: '1'
+        run: |
+          mkdir "$RUNNER_TEMP/clean" && cd "$RUNNER_TEMP/clean"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund "icarus-computer-use@$VERSION"
+          ./node_modules/.bin/icarus-computer-use doctor || echo "doctor exit $?"
+          ./node_modules/.bin/icarus-computer-use bench

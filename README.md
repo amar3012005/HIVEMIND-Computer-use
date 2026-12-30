@@ -8,21 +8,31 @@ Open source under [Apache-2.0](LICENSE), from SINGULANCE. No telemetry.
 
 ## Install
 
-> **Not on npm yet.** Until a release is listed on this repository, do not run `npx icarus-computer-use`: that name on npm is not ours yet, so it could run someone else's code. Install from a copy, as below.
+You need [Node.js](https://nodejs.org) 22.13 or newer, and macOS or Linux.
 
-You need [Node.js](https://nodejs.org) 22.13 or newer, git, and macOS or Linux.
+```sh
+npx -y icarus-computer-use@0.1.0 install
+npx -y icarus-computer-use@0.1.0 doctor
+```
+
+`install` adds the server to the agents it finds: Claude Code, Codex, Cursor and Gemini CLI. Restart the agent afterwards. `doctor` says what works on this computer and how to fix what does not. Any other MCP client: run `npx -y icarus-computer-use@0.1.0` as a stdio server.
+
+The Claude Code plugin and another computer over SSH use the installed command: run `npm install -g icarus-computer-use@0.1.0` there.
+
+### Undo or roll back
+
+`npx -y icarus-computer-use@0.1.0 uninstall` takes it out of your agents; after a global install, also run `npm uninstall -g icarus-computer-use`. To go back to an earlier release, uninstall, then run `install` with that version in place of `0.1.0`. `0.1.0` is the first release, so there is nothing earlier to go back to.
+
+### From a copy
 
 ```sh
 git clone https://github.com/singulancelabs/HIVEMIND-Computer-use.git
 cd HIVEMIND-Computer-use
 npm ci
 node dist/cli.js install
-node dist/cli.js doctor
 ```
 
-`install` adds the server to the agents it finds: Claude Code, Codex, Cursor and Gemini CLI. Restart the agent afterwards. `doctor` says what works on this computer and how to fix what does not. `uninstall` takes it out again. Any other MCP client: run `node /full/path/to/HIVEMIND-Computer-use/dist/cli.js` as a stdio server.
-
-Wherever this page says `npx -y icarus-computer-use`, write `node dist/cli.js`. The Claude Code plugin comes with the first release. Adding another computer needs ICARUS on that computer too: run `npm link` in a copy there, which puts `icarus-computer-use` on its PATH, or set `ICARUS_REMOTE_COMMAND` to how it starts there (for example `node /full/path/dist/cli.js agent`).
+In a copy, write `node dist/cli.js` wherever this page says `npx -y icarus-computer-use`. For another computer, run `npm link` in a copy there, or set `ICARUS_REMOTE_COMMAND` to how it starts there (for example `node /full/path/dist/cli.js agent`).
 
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 

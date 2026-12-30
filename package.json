@@ -1,6 +1,6 @@
 {
   "name": "icarus-computer-use",
-  "version": "0.1.0-rc.1",
+  "version": "0.1.0",
   "type": "module",
   "engines": {
     "node": ">=22.13"
